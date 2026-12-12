@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "classes": [
+    { "id": 0, "coco_category_id": 1, "name": "swimmer" },
+    { "id": 1, "coco_category_id": 2, "name": "boat" },
+    { "id": 2, "coco_category_id": 3, "name": "jetski" },
+    { "id": 3, "coco_category_id": 4, "name": "life_saving_appliances" },
+    { "id": 4, "coco_category_id": 5, "name": "buoy" }
+  ]
+}
