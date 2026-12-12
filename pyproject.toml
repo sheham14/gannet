@@ -1,0 +1,53 @@
+[project]
+name = "gannet"
+version = "0.1.0"
+description = "Maritime aerial object detection with human-in-the-loop review (training environment)"
+requires-python = "==3.11.*"
+dependencies = [
+    "torch==2.5.1",
+    "torchvision==0.20.1",
+    "detectron2",
+    "opencv-python-headless>=4.10",
+    # Needed in the environment to build detectron2 without build isolation
+    "setuptools",
+    "wheel",
+    "ninja",
+]
+
+[tool.uv]
+package = false
+# detectron2's setup.py imports torch, so it builds against the installed torch
+no-build-isolation-package = ["detectron2"]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu124" }
+torchvision = { index = "pytorch-cu124" }
+detectron2 = { git = "https://github.com/facebookresearch/detectron2.git", rev = "120de07ce38535a4ad7de8b0d88112a6d4f693c5" }
+
+[[tool.uv.index]]
+name = "pytorch-cu124"
+url = "https://download.pytorch.org/whl/cu124"
+explicit = true
+
+# Declared up front so uv can lock without building detectron2 (which needs torch first).
+# Copied from detectron2's setup.py at the pinned commit.
+[[tool.uv.dependency-metadata]]
+name = "detectron2"
+version = "0.6"
+requires-dist = [
+    "Pillow>=7.1",
+    "matplotlib",
+    "pycocotools>=2.0.2",
+    "termcolor>=1.1",
+    "yacs>=0.1.8",
+    "tabulate",
+    "cloudpickle",
+    "tqdm>4.29.0",
+    "tensorboard",
+    "fvcore>=0.1.5,<0.1.6",
+    "iopath>=0.1.7,<0.1.10",
+    "omegaconf>=2.1,<2.4",
+    "hydra-core>=1.1",
+    "black",
+    "packaging",
+]
