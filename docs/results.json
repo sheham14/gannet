@@ -1,0 +1,9 @@
+{
+  "ap50": { "value": null, "model_version": null, "evidence": null, "measured_at": null },
+  "swimmer_recall": { "value": null, "model_version": null, "evidence": null, "measured_at": null },
+  "false_alerts_per_100": { "value": null, "model_version": null, "evidence": null, "measured_at": null },
+  "latency_p50_ms": { "value": null, "model_version": null, "evidence": null, "measured_at": null },
+  "latency_p95_ms": { "value": null, "model_version": null, "evidence": null, "measured_at": null },
+  "onnx_parity": { "value": null, "model_version": null, "evidence": null, "measured_at": null },
+  "operating_threshold": { "value": null, "model_version": null, "evidence": null, "measured_at": null }
+}

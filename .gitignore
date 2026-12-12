@@ -35,3 +35,6 @@ dist/
 .DS_Store
 Thumbs.db
 *:Zone.Identifier
+
+# Generated locally
+docs/dashboard.html
