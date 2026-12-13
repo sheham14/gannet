@@ -1,0 +1,24 @@
+{
+  "train_dataset": "gannet_train_tiles",
+  "test_dataset": "gannet_dev_tiles",
+  "train_split": "train_tiles",
+  "test": "dev_tiles",
+  "train_split_file": {
+    "path": "splits/train.txt",
+    "sha256": "ee28fdce69564cd21001f0d7fa4b1cb855c4f667132df5e341bf38826f649567"
+  },
+  "tiles": {
+    "manifest": "/home/sheha/data/gannet/tiles/train_manifest.json",
+    "sha256": "9fdf799318de94d71ecd72d00a3a5700abc6fa0107699a7c4cd483f8e96cfe15",
+    "rules": {
+      "tile": 1024,
+      "overlap": 0.2,
+      "min_visible": 0.3,
+      "keep_empty": 0.25,
+      "seed": 42,
+      "jpeg_quality": 95
+    }
+  },
+  "coco_dir": "~/data/gannet/coco",
+  "split_manifest_sha256": "cecdfc942b92087a8ea85dede6f3ad2b1b0e28e7f6e155a1f0cb71cc83d8fdd8"
+}
