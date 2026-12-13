@@ -1,0 +1,30 @@
+# Step 8: run 1, the resized-frames baseline. Default scale (matches the 800 x 1344 ONNX canvas);
+# only the anchors change, from Step 4's box sizes. Reviewed independently (decisions.md).
+base: COCO-Detection/faster_rcnn_R_50_FPN_3x.yaml   # weights: its COCO-pretrained checkpoint
+
+data:
+  train: train
+  test: dev                   # checkpoint selection on dev; locked is never used here
+
+detectron2:
+  MODEL.ROI_HEADS.NUM_CLASSES: 5
+  MODEL.ANCHOR_GENERATOR.SIZES: [[16], [32], [64], [128], [256]]
+  INPUT.MIN_SIZE_TRAIN: [704, 736, 768, 800]   # no 640/672: don't shrink tiny objects further
+  INPUT.MAX_SIZE_TRAIN: 1333
+  INPUT.MIN_SIZE_TEST: 800
+  INPUT.MAX_SIZE_TEST: 1333
+  INPUT.RANDOM_FLIP: horizontal
+  SOLVER.IMS_PER_BATCH: 4
+  SOLVER.BASE_LR: 0.01
+  SOLVER.WARMUP_ITERS: 1000
+  SOLVER.MAX_ITER: 15000       # probe: 0.485 s/iter with AMP (1.57x fp32); 0.85 x 8,700 s budget
+  SOLVER.STEPS: [11000, 14000] # ~75% and ~92% of MAX_ITER
+  SOLVER.GAMMA: 0.1
+  SOLVER.AMP.ENABLED: true
+  SOLVER.CLIP_GRADIENTS.ENABLED: true
+  SOLVER.CLIP_GRADIENTS.CLIP_TYPE: norm
+  SOLVER.CLIP_GRADIENTS.CLIP_VALUE: 10.0
+  SOLVER.CHECKPOINT_PERIOD: 3000
+  TEST.EVAL_PERIOD: 3000       # same as checkpoints, so every dev score has a saved model
+  DATALOADER.NUM_WORKERS: 4
+  SEED: 42

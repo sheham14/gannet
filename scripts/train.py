@@ -1,6 +1,8 @@
 """Train a Detectron2 Faster R-CNN on Gannet splits.
 
     uv run python scripts/train.py configs/overfit.yaml [--run run-000-overfit]
+    uv run python scripts/train.py configs/run1.yaml --run run-001-resized --resume   # after a crash
+    uv run python scripts/train.py configs/run1.yaml --probe 200 [--opts SOLVER.AMP.ENABLED False]
 
 A config file has three parts: `base` (a model zoo config, whose COCO-pretrained weights are
 the starting point), `data` (which split to train on, an optional subset, which split to
@@ -12,6 +14,10 @@ Writes experiments/<run>/:
   run_manifest.json      git commit, package versions, GPU, seed
   metrics.json           losses, seconds per iteration, peak VRAM, final evaluation
   checkpoints/           Detectron2's own output: weights, logs, events (gitignored)
+
+With TEST.EVAL_PERIOD > 0 the model is scored on the test split during training and the best
+checkpoint by dev AP50 is kept as checkpoints/model_best.pth. A probe run trains a few
+iterations to measure speed and memory, writes to outputs/probes/ and skips evaluation.
 """
 from __future__ import annotations
 
@@ -34,7 +40,7 @@ sys.path.insert(0, str(ROOT))
 import detectron2  # noqa: E402
 from detectron2 import model_zoo  # noqa: E402
 from detectron2.config import get_cfg  # noqa: E402
-from detectron2.engine import DefaultTrainer  # noqa: E402
+from detectron2.engine import DefaultTrainer, hooks  # noqa: E402
 from detectron2.evaluation import COCOEvaluator  # noqa: E402
 from detectron2.utils.logger import setup_logger  # noqa: E402
 
@@ -43,10 +49,21 @@ from gannet.datasets import dataset_name, pick_subset, register_all, register_su
 EXPERIMENTS = ROOT / "experiments"
 
 
+BEST_METRIC = "bbox/AP50"
+
+
 class Trainer(DefaultTrainer):
     @classmethod
     def build_evaluator(cls, cfg, dataset_name, output_folder=None):
         return COCOEvaluator(dataset_name, output_dir=output_folder or str(Path(cfg.OUTPUT_DIR) / "eval"))
+
+    def build_hooks(self):
+        hook_list = super().build_hooks()
+        if self.cfg.TEST.EVAL_PERIOD > 0:
+            # Insert after the EvalHook (which writes the metric) and before the writers
+            hook_list.insert(-1, hooks.BestCheckpointer(self.cfg.TEST.EVAL_PERIOD, self.checkpointer,
+                                                        BEST_METRIC, mode="max"))
+        return hook_list
 
 
 def git(*args: str) -> str:
@@ -61,14 +78,21 @@ def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("config", type=Path)
     p.add_argument("--run", help="run folder name (default: config name + timestamp)")
+    p.add_argument("--resume", action="store_true", help="continue an interrupted run from its last checkpoint")
+    p.add_argument("--probe", type=int, metavar="ITERS", help="train ITERS iterations to measure speed only")
+    p.add_argument("--opts", nargs="*", default=[], help="extra Detectron2 overrides: KEY VALUE ...")
     args = p.parse_args()
     spec = yaml.safe_load(args.config.read_text())
     now = datetime.now(ZoneInfo("America/St_Johns"))
     run = args.run or f"{args.config.stem}-{now:%Y%m%d-%H%M}"
-    run_dir = EXPERIMENTS / run
-    if run_dir.exists():
-        sys.exit(f"train.py: {run_dir} already exists; pick another --run")
-    (run_dir / "checkpoints").mkdir(parents=True)
+    if args.probe:
+        run = f"probe-{run}-{now:%H%M%S}"
+    run_dir = (ROOT / "outputs" / "probes" if args.probe else EXPERIMENTS) / run
+    if run_dir.exists() and not args.resume:
+        sys.exit(f"train.py: {run_dir} already exists; pick another --run or pass --resume")
+    if args.resume and not (run_dir / "checkpoints" / "last_checkpoint").exists():
+        sys.exit(f"train.py: nothing to resume in {run_dir}")
+    (run_dir / "checkpoints").mkdir(parents=True, exist_ok=True)
     setup_logger(output=str(run_dir / "checkpoints" / "log.txt"))
 
     # Datasets
@@ -90,12 +114,28 @@ def main() -> None:
     cfg.merge_from_file(model_zoo.get_config_file(spec["base"]))
     cfg.MODEL.WEIGHTS = model_zoo.get_checkpoint_url(spec["base"])
     cfg.merge_from_list([x for kv in spec["detectron2"].items() for x in kv])
+    cfg.merge_from_list(args.opts)
+    if args.probe:
+        cfg.merge_from_list(["SOLVER.MAX_ITER", args.probe, "TEST.EVAL_PERIOD", 0,
+                             "SOLVER.CHECKPOINT_PERIOD", 10**9])
     cfg.DATASETS.TRAIN = (train_name,)
     cfg.DATASETS.TEST = (test_name,)
     cfg.OUTPUT_DIR = str(run_dir / "checkpoints")
     cfg.freeze()
-    (run_dir / "config.yaml").write_text(cfg.dump())
+    if not args.resume:
+        write_manifests(run_dir, run, now, args, spec, cfg, train_name, test_name, dataset_info)
 
+    # Train, then evaluate
+    torch.cuda.reset_peak_memory_stats()
+    trainer = Trainer(cfg)
+    trainer.resume_or_load(resume=args.resume)
+    trainer.train()
+    eval_results = {} if args.probe else Trainer.test(cfg, trainer.model)
+    summarize(run_dir, run, cfg, test_name, eval_results)
+
+
+def write_manifests(run_dir, run, now, args, spec, cfg, train_name, test_name, dataset_info) -> None:
+    (run_dir / "config.yaml").write_text(cfg.dump())
     (run_dir / "dataset_manifest.json").write_text(json.dumps({
         "train_dataset": train_name, "test_dataset": test_name, **dataset_info,
         "coco_dir": "~/data/gannet/coco", "split_manifest_sha256": sha256(ROOT / "splits" / "split_manifest.json"),
@@ -108,18 +148,16 @@ def main() -> None:
         "detectron2": detectron2.__version__, "gpu": torch.cuda.get_device_name(0),
     }, indent=2) + "\n")
 
-    # Train, then evaluate
-    torch.cuda.reset_peak_memory_stats()
-    trainer = Trainer(cfg)
-    trainer.resume_or_load(resume=False)
-    trainer.train()
-    eval_results = Trainer.test(cfg, trainer.model)
 
-    # Summarize Detectron2's metrics log
+def summarize(run_dir: Path, run: str, cfg, test_name: str, eval_results: dict) -> None:
+    """Summarize Detectron2's metrics log into experiments/<run>/metrics.json."""
     log = [json.loads(l) for l in (run_dir / "checkpoints" / "metrics.json").read_text().splitlines()]
     train_log = [r for r in log if "total_loss" in r]
     loss_keys = ["total_loss", "loss_cls", "loss_box_reg", "loss_rpn_cls", "loss_rpn_loc"]
     times = [r["time"] for r in train_log if "time" in r][2:]  # skip warm-up windows
+    data_times = [r["data_time"] for r in train_log if "data_time" in r][2:]
+    evals = [{"iter": r["iteration"], **{k: round(v, 2) for k, v in r.items() if k.startswith("bbox/")}}
+             for r in log if BEST_METRIC in r]
     metrics = {
         "iterations": cfg.SOLVER.MAX_ITER,
         "images_per_batch": cfg.SOLVER.IMS_PER_BATCH,
@@ -127,6 +165,10 @@ def main() -> None:
         "loss_last": {k: round(train_log[-1][k], 4) for k in loss_keys},
         "loss_curve": [{"iter": r["iteration"], **{k: round(r[k], 4) for k in loss_keys}} for r in train_log],
         "seconds_per_iter": round(statistics.median(times), 3) if times else None,
+        "data_seconds_per_iter": round(statistics.median(data_times), 3) if data_times else None,
+        "amp": cfg.SOLVER.AMP.ENABLED,
+        "eval_history": evals,
+        "best": max(evals, key=lambda e: e[BEST_METRIC]) if evals else None,
         "peak_vram_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2),
         "eval": {test_name: eval_results.get("bbox", {})},
     }
@@ -134,7 +176,8 @@ def main() -> None:
 
     bbox = metrics["eval"][test_name]
     print(f"\nrun {run}: total_loss {metrics['loss_first']['total_loss']} -> {metrics['loss_last']['total_loss']}, "
-          f"{metrics['seconds_per_iter']} s/iter, peak VRAM {metrics['peak_vram_gb']} GB")
+          f"{metrics['seconds_per_iter']} s/iter (data {metrics['data_seconds_per_iter']}), "
+          f"peak VRAM {metrics['peak_vram_gb']} GB, AMP {metrics['amp']}")
     print("eval on", test_name, {k: round(v, 1) for k, v in bbox.items() if k in ("AP", "AP50", "APs")},
           {k: round(v, 1) for k, v in bbox.items() if k.startswith("AP-")})
 
