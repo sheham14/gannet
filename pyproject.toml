@@ -9,7 +9,7 @@ dependencies = [
     "detectron2",
     "opencv-python-headless>=4.10",
     # Needed in the environment to build detectron2 without build isolation
-    "setuptools",
+    "setuptools<81",  # detectron2.model_zoo imports pkg_resources, removed in setuptools 81
     "wheel",
     "ninja",
     "onnx>=1.23.2",
