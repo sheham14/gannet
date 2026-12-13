@@ -1,0 +1,15 @@
+{
+  "run": "run-001-resized",
+  "created_at": "2026-12-13T02:43:15-03:30",
+  "config_source": "configs/run1.yaml",
+  "base": "COCO-Detection/faster_rcnn_R_50_FPN_3x.yaml",
+  "init_weights": "https://dl.fbaipublicfiles.com/detectron2/COCO-Detection/faster_rcnn_R_50_FPN_3x/137849458/model_final_280758.pkl",
+  "git_commit": "378f29d",
+  "git_dirty": false,
+  "seed": 42,
+  "torch": "2.5.1+cu124",
+  "cuda": "12.4",
+  "detectron2": "0.6",
+  "gpu": "NVIDIA GeForce RTX 4060 Laptop GPU",
+  "note": "git_dirty corrected by hand: the only uncommitted path at launch was this run's own folder (fixed in train.py)"
+}

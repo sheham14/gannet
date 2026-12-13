@@ -1,0 +1,12 @@
+{
+  "train_dataset": "gannet_train",
+  "test_dataset": "gannet_dev",
+  "train_split": "train",
+  "test": "dev",
+  "train_split_file": {
+    "path": "splits/train.txt",
+    "sha256": "ee28fdce69564cd21001f0d7fa4b1cb855c4f667132df5e341bf38826f649567"
+  },
+  "coco_dir": "~/data/gannet/coco",
+  "split_manifest_sha256": "cecdfc942b92087a8ea85dede6f3ad2b1b0e28e7f6e155a1f0cb71cc83d8fdd8"
+}

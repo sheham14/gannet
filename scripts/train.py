@@ -143,7 +143,7 @@ def write_manifests(run_dir, run, now, args, spec, cfg, train_name, test_name, d
     (run_dir / "run_manifest.json").write_text(json.dumps({
         "run": run, "created_at": now.isoformat(timespec="seconds"),
         "config_source": str(args.config), "base": spec["base"], "init_weights": cfg.MODEL.WEIGHTS,
-        "git_commit": git("rev-parse", "--short", "HEAD"), "git_dirty": bool(git("status", "--porcelain")),
+        "git_commit": git("rev-parse", "--short", "HEAD"), "git_dirty": any(not l[3:].startswith(f"experiments/{run}") for l in git("status", "--porcelain").splitlines()),
         "seed": cfg.SEED, "torch": torch.__version__, "cuda": torch.version.cuda,
         "detectron2": detectron2.__version__, "gpu": torch.cuda.get_device_name(0),
     }, indent=2) + "\n")
