@@ -1,0 +1,102 @@
+{
+  "created_at": "2026-12-12T21:16:03-03:30",
+  "generator": "scripts/make_splits.py",
+  "method": "hold out whole videos and blocks of stills; seeded random search",
+  "seed": 42,
+  "trials": 20000,
+  "score": 0.2302,
+  "constraints": {
+    "targets": {
+      "locked": 1200,
+      "dev": 1000
+    },
+    "tolerance": 0.15,
+    "min_boxes": {
+      "swimmer": 300,
+      "boat": 300,
+      "jetski": 50,
+      "life_saving_appliances": 50,
+      "buoy": 50
+    },
+    "min_train_share": 0.7,
+    "min_drone_images": {
+      "mavic": 200,
+      "m210": 50,
+      "trinity": 100
+    },
+    "max_video_images": 600,
+    "still_block": 100
+  },
+  "held_out": {
+    "locked": [
+      "DJI_0006_d3.mov",
+      "DJI_0039.MP4",
+      "NorthSea_Fri_DJI_0114.MP4",
+      "NorthSea_Sat_DJI_0126.MP4",
+      "NorthSea_Thu_DJI_0106.MP4",
+      "stills-rgb-013",
+      "stills-rgb-017",
+      "stills-rgb-030",
+      "stills-rgb-031"
+    ],
+    "dev": [
+      "DJI_0001_d3.mov",
+      "DJI_0003.mov",
+      "DJI_0038.MP4",
+      "DJI_0041.MP4",
+      "DJI_0057.MP4",
+      "DJI_0062.MP4",
+      "NorthSea_Fri_DJI_0116.MP4",
+      "stills-multispectral-000",
+      "stills-multispectral-003",
+      "stills-rgb-019",
+      "stills-rgb-024"
+    ]
+  },
+  "counts": {
+    "train": {
+      "images": 7067,
+      "boxes": {
+        "swimmer": 27940,
+        "boat": 9373,
+        "jetski": 1691,
+        "life_saving_appliances": 800,
+        "buoy": 3373
+      },
+      "groups": 52
+    },
+    "dev": {
+      "images": 948,
+      "boxes": {
+        "swimmer": 4160,
+        "boat": 1827,
+        "jetski": 359,
+        "life_saving_appliances": 64,
+        "buoy": 449
+      },
+      "groups": 11
+    },
+    "locked": {
+      "images": 1222,
+      "boxes": {
+        "swimmer": 6724,
+        "boat": 2347,
+        "jetski": 338,
+        "life_saving_appliances": 74,
+        "buoy": 649
+      },
+      "groups": 9
+    },
+    "seen_val": {
+      "images": 1240,
+      "boxes": {
+        "swimmer": 4478,
+        "boat": 1689,
+        "jetski": 262,
+        "life_saving_appliances": 315,
+        "buoy": 478
+      },
+      "groups": 48
+    }
+  }
+}

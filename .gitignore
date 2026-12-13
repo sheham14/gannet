@@ -38,3 +38,6 @@ Thumbs.db
 
 # Generated locally
 docs/dashboard.html
+
+# Local outputs (sample images, scratch results)
+outputs/
