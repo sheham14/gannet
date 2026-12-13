@@ -101,7 +101,8 @@ def coco_scores(gt: COCO, results: list[dict], class_ids: list[int]) -> dict:
         ev.accumulate()
         ev.summarize()
     names = ["AP", "AP50", "AP75", "AP_small", "AP_medium", "AP_large"]
-    out = {n: round(100 * float(v), 2) for n, v in zip(names, ev.stats[:6])}
+    # COCOeval reports -1 when there is nothing to score (e.g. no large objects): keep that as None
+    out = {n: round(100 * float(v), 2) if v >= 0 else None for n, v in zip(names, ev.stats[:6])}
     prec = ev.eval["precision"]  # [IoU thresholds, recall points, classes, area ranges, max dets]
     for k, cid in enumerate(class_ids):
         p_all, p50 = prec[:, :, k, 0, 2], prec[0, :, k, 0, 2]
