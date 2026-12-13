@@ -19,7 +19,7 @@ Items marked **Verify** are assumptions that a named step will confirm.
 - `id` (0–4) is used by the model output, the API, the database and the UI. It matches the order in the dataset's `data.yaml`.
 - `coco_category_id` (1–5) is used only inside the COCO JSON files built in Step 4. Detectron2 maps it to the contiguous `id` when it registers the dataset.
 - `name` is written exactly as shown (lowercase snake_case) wherever a class name appears.
-- The dataset copy has no `ignored` category. **Verify** in Step 4 whether those boxes were dropped or relabelled.
+- The dataset copy has no `ignored` category. Confirmed at Step 4: it had zero annotations in this release, so dropping it removed nothing (`docs/data_profile.md` §7).
 
 ## 2. Coordinate convention
 
@@ -73,7 +73,7 @@ def detect(image: Path | bytes, frame_id: str) -> list[Detection]: ...
 - **Bad input:** an image that cannot be decoded raises `InvalidImageError`, which the API returns as HTTP 422.
 - **Thresholds:** inference never applies the operating threshold. The API and UI filter by the threshold in the manifest (or the user's slider). Evaluation calls the same `detect` and uses everything at or above `MIN_SCORE`.
 - **Determinism:** the same image and the same model give the same detections.
-- Preprocessing (how frames are resized or padded to the fixed model input) is defined by the manifest's `input` block. **Verify** the details at Step 6.
+- Preprocessing is `gannet/preprocess.py` and is described by the manifest's `input` block: resize with Detectron2's test-time rule (`ResizeShortestEdge`: shortest edge to `min_size`, longest at most `max_size`, Pillow bilinear), then pad bottom and right with `pixel_mean` up to the fixed `height` x `width`. Frames whose resized shape doesn't fit (portrait frames in a landscape canvas) are shrunk to fit; revisit at Step 14.
 
 ## 5. Model manifest
 
@@ -92,9 +92,14 @@ Every exported model ships with a `manifest.json` next to its file. The server r
     "dtype": "float32",
     "value_range": [0, 255],
     "layout": "CHW",
-    "resize": "described at Step 6",
-    "normalization_in_graph": null
+    "resize": "Detectron2 ResizeShortestEdge rule, then pad with pixel_mean",
+    "min_size": 800,
+    "max_size": 1333,
+    "pixel_mean": [103.53, 116.28, 123.675],
+    "normalization_in_graph": true
   },
+  "outputs": { "names": ["boxes", "classes", "scores", "image_size"], "boxes": "XYXY in model-input pixels" },
+  "nms_in_graph": true,
   "classes_version": 1,
   "min_score": 0.05,
   "operating_threshold": null,
@@ -110,8 +115,9 @@ Every exported model ships with a `manifest.json` next to its file. The server r
 ```
 
 - `model_version` format: `<arch>-<backbone>-<variant>-<YYYYMMDD>`, for example `frcnn-r50-tiled-20261213`. The stock COCO model is `frcnn-r50-cocostock`.
-- `input.height` and `input.width` are the fixed ONNX input size, set at Step 6.
-- `normalization_in_graph` records whether mean and std normalization is inside the ONNX graph (`true`) or done by the server (`false`). **Verify** at Step 6.
+- `input.height` and `input.width` are the fixed ONNX input size (800 x 1344 for the stock export; a multiple of 32).
+- Confirmed at Step 6: mean and std normalization and NMS (for proposals and final detections) are inside the ONNX graph, so the server only resizes, pads, runs the model and rescales boxes. The export script records both by inspecting the graph, including `If` subgraphs.
+- `outputs.names` gives the order of the ONNX outputs; boxes come out in model-input pixels and are mapped back with `gannet.preprocess.boxes_to_frame`.
 - `operating_threshold` stays `null` until Step 12 chooses it.
 
 ## 6. Stock-model mapping (Steps 5 and 10)

@@ -1,0 +1,122 @@
+{
+  "model_version": "frcnn-r50-cocostock",
+  "file": "model.onnx",
+  "format": "onnx",
+  "sha256": "2c1aa01b4ae821d52b382ed02a4c7d59d38cd733ade70732cd6bda37efa68317",
+  "size_mb": 159.5,
+  "input": {
+    "name": "image",
+    "height": 800,
+    "width": 1344,
+    "color_order": "BGR",
+    "dtype": "float32",
+    "value_range": [
+      0,
+      255
+    ],
+    "layout": "CHW",
+    "resize": "Detectron2 ResizeShortestEdge rule (Pillow bilinear), then pad bottom and right with pixel_mean to height x width; frames that don't fit are shrunk to fit (gannet/preprocess.py)",
+    "min_size": 800,
+    "max_size": 1333,
+    "pixel_mean": [
+      103.53,
+      116.28,
+      123.675
+    ],
+    "pixel_std": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "normalization_in_graph": true
+  },
+  "outputs": {
+    "names": [
+      "boxes",
+      "classes",
+      "scores",
+      "image_size"
+    ],
+    "boxes": "XYXY in model-input pixels",
+    "classes": "COCO contiguous index"
+  },
+  "nms_in_graph": true,
+  "classes_version": 1,
+  "class_map_to_gannet": {
+    "0": 0,
+    "8": 1
+  },
+  "min_score": 0.05,
+  "max_detections": 100,
+  "operating_threshold": null,
+  "training": {
+    "run_id": "detectron2 model zoo 137849458",
+    "config": "COCO-Detection/faster_rcnn_R_50_FPN_3x.yaml",
+    "git_commit": "c7a6299",
+    "dataset": "COCO 2017 (stock weights)",
+    "split_files": []
+  },
+  "export": {
+    "exporter": "detectron2 TracingAdapter + torch.onnx.export(dynamo=False)",
+    "opset": 17,
+    "torch": "2.5.1+cu124",
+    "detectron2": "0.6",
+    "onnx": "1.23.2",
+    "ops_consuming_input": [
+      "Sub"
+    ],
+    "op_counts": {
+      "Constant": 713,
+      "Unsqueeze": 165,
+      "Gather": 132,
+      "Reshape": 101,
+      "Concat": 97,
+      "Shape": 95,
+      "Conv": 76,
+      "Add": 74,
+      "Mul": 72,
+      "Cast": 63,
+      "Relu": 56,
+      "Slice": 49,
+      "Sub": 34,
+      "Div": 29,
+      "Clip": 26,
+      "Transpose": 21,
+      "Expand": 15,
+      "Squeeze": 14,
+      "Equal": 12,
+      "ConstantOfShape": 12,
+      "Exp": 12,
+      "Flatten": 11,
+      "Range": 10,
+      "NonZero": 10,
+      "Where": 6,
+      "Split": 6,
+      "TopK": 5,
+      "GatherND": 5,
+      "RoiAlign": 4,
+      "ScatterND": 4,
+      "Gemm": 4,
+      "ReduceMax": 3,
+      "Resize": 3,
+      "Greater": 3,
+      "And": 2,
+      "MaxPool": 2,
+      "ReduceProd": 2,
+      "If": 2,
+      "NonMaxSuppression": 2,
+      "Less": 1,
+      "Xor": 1,
+      "Mod": 1,
+      "Not": 1,
+      "Pad": 1,
+      "OneHot": 1,
+      "Tile": 1,
+      "Sqrt": 1,
+      "Log": 1,
+      "Floor": 1,
+      "Softmax": 1
+    }
+  },
+  "created_at": "2026-12-13T01:11:44-03:30"
+}
