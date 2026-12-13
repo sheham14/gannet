@@ -19,20 +19,26 @@ from gannet.seadronessee import COCO_DIR, IMAGE_ROOT
 
 SPLITS = ("train", "dev", "locked", "seen_val")
 SUBSET_DIR = COCO_DIR / "subsets"
+TILE_DIR = COCO_DIR.parent / "tiles"  # built by scripts/build_tiles.py
+TILE_SPLITS = ("train", "dev")
 
 
 def dataset_name(split: str) -> str:
     return f"gannet_{split}"
 
 
-def register(name: str, json_file: Path) -> str:
+def register(name: str, json_file: Path, image_root: Path = IMAGE_ROOT) -> str:
     if name not in DatasetCatalog.list():
-        register_coco_instances(name, {"thing_classes": classes.NAMES}, str(json_file), str(IMAGE_ROOT))
+        register_coco_instances(name, {"thing_classes": classes.NAMES}, str(json_file), str(image_root))
     return name
 
 
 def register_all() -> list[str]:
-    return [register(dataset_name(s), COCO_DIR / f"{s}.json") for s in SPLITS]
+    names = [register(dataset_name(s), COCO_DIR / f"{s}.json") for s in SPLITS]
+    for s in TILE_SPLITS:
+        if (TILE_DIR / f"{s}.json").exists():
+            names.append(register(dataset_name(f"{s}_tiles"), TILE_DIR / f"{s}.json", TILE_DIR / "images"))
+    return names
 
 
 def pick_subset(split: str, n: int, seed: int) -> list[int]:

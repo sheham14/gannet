@@ -44,7 +44,7 @@ from detectron2.engine import DefaultTrainer, hooks  # noqa: E402
 from detectron2.evaluation import COCOEvaluator  # noqa: E402
 from detectron2.utils.logger import setup_logger  # noqa: E402
 
-from gannet.datasets import dataset_name, pick_subset, register_all, register_subset  # noqa: E402
+from gannet.datasets import TILE_DIR, dataset_name, pick_subset, register_all, register_subset  # noqa: E402
 
 EXPERIMENTS = ROOT / "experiments"
 
@@ -104,6 +104,13 @@ def main() -> None:
         ids = pick_subset(data["train"], data["subset"]["n"], data["subset"]["seed"])
         train_name, subset_path = register_subset(f"{run}_train_subset", data["train"], ids)
         dataset_info["train_subset"] = {"image_ids": ids, **data["subset"]}
+    elif data["train"].endswith("_tiles"):
+        frames = data["train"].removesuffix("_tiles")
+        tile_manifest = TILE_DIR / f"{frames}_manifest.json"
+        dataset_info["train_split_file"] = {"path": f"splits/{frames}.txt",
+                                            "sha256": sha256(ROOT / "splits" / f"{frames}.txt")}
+        dataset_info["tiles"] = {"manifest": str(tile_manifest), "sha256": sha256(tile_manifest),
+                                 "rules": json.loads(tile_manifest.read_text())["rules"]}
     else:
         split_file = ROOT / "splits" / f"{data['train']}.txt"
         dataset_info["train_split_file"] = {"path": f"splits/{data['train']}.txt", "sha256": sha256(split_file)}
