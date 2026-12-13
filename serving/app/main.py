@@ -1,0 +1,163 @@
+"""Gannet API (FastAPI). The worker does the inference; the API only reads and writes the database.
+
+    uvicorn serving.app.main:app
+"""
+from __future__ import annotations
+
+import json
+import uuid
+from contextlib import asynccontextmanager
+from datetime import datetime
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from PIL import Image
+from pydantic import BaseModel
+from sqlalchemy import func, select, text
+from sqlalchemy.orm import selectinload
+
+from gannet import classes
+
+from .config import settings
+from .db import Frame, Mission, SessionLocal, register_model_version
+
+state: dict = {}
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    state["model_version_id"] = register_model_version(settings.model_dir)
+    state["manifest"] = json.loads((settings.model_dir / "manifest.json").read_text())
+    yield
+
+
+app = FastAPI(title="Gannet API", version="0.1.0", lifespan=lifespan)
+
+
+def sequences() -> dict[str, list[str]]:
+    """Demo sequences: each subfolder of the demo directory, its JPEGs in name order."""
+    return {d.name: sorted(p.name for p in d.glob("*.jpg"))
+            for d in sorted(settings.demo_dir.iterdir()) if d.is_dir() and any(d.glob("*.jpg"))}
+
+
+class MissionCreate(BaseModel):
+    sequence: str | None = None
+
+
+class DetectionOut(BaseModel):
+    id: int
+    class_id: int
+    class_name: str
+    score: float
+    box_xyxy: list[float]
+    review_status: str
+
+
+class FrameOut(BaseModel):
+    id: int
+    idx: int
+    width: int
+    height: int
+    processed: bool
+    inference_ms: float | None
+    detections: list[DetectionOut]
+
+
+class MissionOut(BaseModel):
+    id: uuid.UUID
+    status: str
+    sequence: str
+    model_version: str
+    frames_total: int
+    frames_done: int
+    error: str | None
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+
+
+def mission_out(m: Mission) -> MissionOut:
+    return MissionOut(id=m.id, status=m.status, sequence=m.sequence, model_version=m.model_version.version,
+                      frames_total=m.frames_total, frames_done=m.frames_done, error=m.error,
+                      created_at=m.created_at, started_at=m.started_at, finished_at=m.finished_at)
+
+
+@app.get("/api/health")
+def health() -> dict:
+    with SessionLocal() as s:
+        s.execute(text("SELECT 1"))
+    return {"status": "ok"}
+
+
+@app.get("/api/model")
+def model() -> dict:
+    m = state["manifest"]
+    return {"model_version": m["model_version"], "sha256": m["sha256"], "input": m["input"],
+            "min_score": m["min_score"], "operating_threshold": m["operating_threshold"],
+            "classes": classes.NAMES, "training": m["training"]}
+
+
+@app.get("/api/sequences")
+def list_sequences() -> list[dict]:
+    return [{"name": k, "frames": len(v)} for k, v in sequences().items()]
+
+
+@app.post("/api/missions", status_code=201)
+def create_mission(body: MissionCreate) -> MissionOut:
+    seqs = sequences()
+    name = body.sequence or next(iter(seqs), None)
+    if name not in seqs:
+        raise HTTPException(404, f"unknown sequence {name!r}")
+    with SessionLocal.begin() as s:
+        pending = s.scalar(select(func.count()).select_from(Mission).where(Mission.status.in_(("pending", "running"))))
+        if pending >= settings.max_pending_missions:
+            raise HTTPException(429, "too many missions in the queue; try again shortly")
+        mission = Mission(sequence=name, model_version_id=state["model_version_id"], frames_total=len(seqs[name]),
+                          settings={})
+        for i, file in enumerate(seqs[name]):
+            with Image.open(settings.demo_dir / name / file) as im:
+                w, h = im.size
+            mission.frames.append(Frame(idx=i, source=f"{name}/{file}", width=w, height=h))
+        s.add(mission)
+        s.flush()
+        s.refresh(mission, ["model_version"])
+        return mission_out(mission)
+
+
+def get_mission(s, mission_id: uuid.UUID) -> Mission:
+    mission = s.get(Mission, mission_id, options=[selectinload(Mission.model_version)])
+    if mission is None:
+        raise HTTPException(404, "mission not found")
+    return mission
+
+
+@app.get("/api/missions/{mission_id}")
+def read_mission(mission_id: uuid.UUID) -> MissionOut:
+    with SessionLocal() as s:
+        return mission_out(get_mission(s, mission_id))
+
+
+@app.get("/api/missions/{mission_id}/frames")
+def read_frames(mission_id: uuid.UUID) -> list[FrameOut]:
+    with SessionLocal() as s:
+        get_mission(s, mission_id)
+        frames = s.scalars(select(Frame).where(Frame.mission_id == mission_id).order_by(Frame.idx)
+                           .options(selectinload(Frame.detections))).all()
+        return [FrameOut(id=f.id, idx=f.idx, width=f.width, height=f.height, processed=f.processed_at is not None,
+                         inference_ms=f.inference_ms,
+                         detections=[DetectionOut(id=d.id, class_id=d.class_id, class_name=d.class_name,
+                                                  score=d.score, box_xyxy=[d.x1, d.y1, d.x2, d.y2],
+                                                  review_status=d.review_status) for d in f.detections])
+                for f in frames]
+
+
+@app.get("/api/frames/{frame_id}/image")
+def frame_image(frame_id: int) -> FileResponse:
+    with SessionLocal() as s:
+        frame = s.get(Frame, frame_id)
+        if frame is None:
+            raise HTTPException(404, "frame not found")
+        path = (settings.demo_dir / frame.source).resolve()
+    if settings.demo_dir.resolve() not in path.parents or not path.is_file():
+        raise HTTPException(404, "image not found")
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})

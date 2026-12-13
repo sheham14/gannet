@@ -1,0 +1,12 @@
+.git
+.venv
+**/__pycache__
+outputs
+experiments
+models
+docs
+splits
+web/node_modules
+web/dist
+*.pth
+*.onnx
