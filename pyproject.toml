@@ -12,12 +12,18 @@ dependencies = [
     "setuptools",
     "wheel",
     "ninja",
+    "onnx>=1.23.2",
+    "onnxruntime>=1.32.0",
+    "sahi>=0.14.2",
 ]
 
 [tool.uv]
 package = false
 # detectron2's setup.py imports torch, so it builds against the installed torch
 no-build-isolation-package = ["detectron2"]
+# sahi depends on opencv-python, which clashes with opencv-python-headless (both install cv2).
+# The headless build provides everything sahi uses, so the GUI build is never installed.
+override-dependencies = ["opencv-python; sys_platform == 'never'"]
 
 [tool.uv.sources]
 torch = { index = "pytorch-cu124" }
