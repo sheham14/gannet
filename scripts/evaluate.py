@@ -1,0 +1,194 @@
+"""Score an exported model on a split through the serving inference code (gannet.inference).
+
+    uv run python scripts/evaluate.py --model-dir models/frcnn-r50-cocostock --run stock --split locked
+
+Every image goes through the same Detector.detect() the server uses, so this also checks serving
+end to end. Detections (score >= 0.05) are scored with COCOeval. Classes the model can't predict
+(a stock COCO model has no jetski, buoy or life-saving class, contracts §6) are left out.
+
+Also reports, at --threshold: recall per class and false alerts per 100 frames, where a detection
+is a hit if it matches an unmatched ground-truth box of the same class at IoU >= 0.5 (greedy, by score).
+
+Writes experiments/<run>/eval_<split>.json (committed), outputs/eval/<run>_<split>_detections.json,
+and regenerates docs/results.md from every experiments/*/eval_*.json.
+"""
+from __future__ import annotations
+
+import argparse
+import contextlib
+import io
+import json
+import statistics
+import sys
+import time
+from collections import defaultdict
+from datetime import datetime
+from multiprocessing import Pool
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import numpy as np
+from pycocotools.coco import COCO
+from pycocotools.cocoeval import COCOeval
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from gannet import classes  # noqa: E402
+from gannet.inference import Detector  # noqa: E402
+from gannet.seadronessee import COCO_DIR, IMAGE_ROOT  # noqa: E402
+
+IOU_HIT = 0.5
+_detector: Detector | None = None
+
+
+def _init(model_dir: str, threads: int) -> None:
+    global _detector
+    _detector = Detector(model_dir, threads=threads)
+
+
+def _detect(image: dict) -> tuple[int, list[dict], float]:
+    t0 = time.perf_counter()
+    dets = _detector.detect(IMAGE_ROOT / image["file_name"], frame_id=str(image["id"]))
+    return image["id"], [d.to_dict() for d in dets], (time.perf_counter() - t0) * 1000
+
+
+def iou(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """IoU between XYXY boxes a (N, 4) and b (M, 4)."""
+    tl = np.maximum(a[:, None, :2], b[None, :, :2])
+    br = np.minimum(a[:, None, 2:], b[None, :, 2:])
+    inter = np.prod(np.clip(br - tl, 0, None), axis=2)
+    area = lambda x: (x[:, 2] - x[:, 0]) * (x[:, 3] - x[:, 1])
+    return inter / (area(a)[:, None] + area(b)[None, :] - inter)
+
+
+def operating_point(gt: COCO, dets: dict[int, list[dict]], class_ids: list[int], threshold: float) -> dict:
+    """Recall per class and false alerts per 100 frames at a score threshold."""
+    hits, totals, false_alerts = defaultdict(int), defaultdict(int), defaultdict(int)
+    for image_id in gt.getImgIds():
+        anns = gt.loadAnns(gt.getAnnIds(imgIds=image_id))
+        for cid in class_ids:
+            coco_id = classes.CLASSES[cid]["coco_category_id"]
+            g = np.array([[a["bbox"][0], a["bbox"][1], a["bbox"][0] + a["bbox"][2], a["bbox"][1] + a["bbox"][3]]
+                          for a in anns if a["category_id"] == coco_id]).reshape(-1, 4)
+            p = [d for d in dets.get(image_id, []) if d["class_id"] == cid and d["score"] >= threshold]
+            totals[cid] += len(g)
+            matched = set()
+            if len(g) and p:
+                m = iou(np.array([d["box_xyxy"] for d in p]), g)
+                for i in range(len(p)):  # p is sorted by score
+                    cand = [(m[i, j], j) for j in range(len(g)) if j not in matched and m[i, j] >= IOU_HIT]
+                    if cand:
+                        matched.add(max(cand)[1])
+            hits[cid] += len(matched)
+            false_alerts[cid] += len(p) - len(matched)
+    frames = len(gt.getImgIds())
+    return {
+        "threshold": threshold,
+        "recall": {classes.NAMES[c]: round(hits[c] / totals[c], 4) if totals[c] else None for c in class_ids},
+        "false_alerts_per_100_frames": {classes.NAMES[c]: round(100 * false_alerts[c] / frames, 1) for c in class_ids},
+        "false_alerts_per_100_frames_all": round(100 * sum(false_alerts.values()) / frames, 1),
+    }
+
+
+def coco_scores(gt: COCO, results: list[dict], class_ids: list[int]) -> dict:
+    coco_ids = [classes.CLASSES[c]["coco_category_id"] for c in class_ids]
+    with contextlib.redirect_stdout(io.StringIO()) as log:
+        dt = gt.loadRes(results) if results else COCO()
+        ev = COCOeval(gt, dt, "bbox")
+        ev.params.catIds = coco_ids
+        ev.evaluate()
+        ev.accumulate()
+        ev.summarize()
+    names = ["AP", "AP50", "AP75", "AP_small", "AP_medium", "AP_large"]
+    out = {n: round(100 * float(v), 2) for n, v in zip(names, ev.stats[:6])}
+    prec = ev.eval["precision"]  # [IoU thresholds, recall points, classes, area ranges, max dets]
+    for k, cid in enumerate(class_ids):
+        p_all, p50 = prec[:, :, k, 0, 2], prec[0, :, k, 0, 2]
+        out[f"AP-{classes.NAMES[cid]}"] = round(100 * float(p_all[p_all > -1].mean()), 2) if (p_all > -1).any() else None
+        out[f"AP50-{classes.NAMES[cid]}"] = round(100 * float(p50[p50 > -1].mean()), 2) if (p50 > -1).any() else None
+    out["cocoeval_summary"] = log.getvalue().strip().splitlines()
+    return out
+
+
+def write_results_md() -> None:
+    rows = []
+    for f in sorted((ROOT / "experiments").glob("*/eval_*.json")):
+        e = json.loads(f.read_text())
+        s, op = e["scores"], e["operating_point"]
+        ap = lambda n: f"{s[n]:.1f}" if s.get(n) is not None else "–"
+        rec = op["recall"].get("swimmer")
+        rows.append(f"| {e['run']} | `{e['model_version']}` | {e['split']} | {', '.join(e['classes'])} | "
+                    f"{ap('AP')} | {ap('AP50')} | {ap('AP_small')} | {ap('AP-swimmer')} | "
+                    f"{'–' if rec is None else f'{100 * rec:.1f}'} | {op['false_alerts_per_100_frames_all']} | "
+                    f"{op['threshold']} | {e['evaluated_at'][:10]} |")
+    text = ["# Results", "",
+            "Generated by `scripts/evaluate.py` from `experiments/*/eval_*.json`. Scores are COCO AP (0–100) on "
+            "the named split. `locked` is the reporting split (unseen flights); each model is scored on it once. "
+            "Recall and false alerts are at the listed score threshold, with a hit meaning IoU >= 0.5 to an "
+            "unmatched ground-truth box of the same class. AP_small uses COCO's < 32² px rule at original "
+            "resolution.", "",
+            "| Run | Model | Split | Classes scored | AP | AP50 | AP_small | Swimmer AP | Swimmer recall % | "
+            "False alerts / 100 frames | Threshold | Date |",
+            "|---|---|---|---|---|---|---|---|---|---|---|---|", *rows, ""]
+    (ROOT / "docs" / "results.md").write_text("\n".join(text))
+
+
+def main() -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument("--model-dir", type=Path, required=True)
+    p.add_argument("--run", required=True, help="experiments/<run>/ gets the result")
+    p.add_argument("--split", default="dev", choices=["dev", "locked", "seen_val", "train"])
+    p.add_argument("--threshold", type=float, default=0.5)
+    p.add_argument("--workers", type=int, default=3)
+    p.add_argument("--threads", type=int, default=2, help="ONNX Runtime threads per worker")
+    args = p.parse_args()
+
+    manifest = json.loads((args.model_dir / "manifest.json").read_text())
+    cmap = manifest.get("class_map_to_gannet")
+    class_ids = sorted(set(cmap.values())) if cmap else list(range(len(classes.NAMES)))
+    gt_path = COCO_DIR / f"{args.split}.json"
+    with contextlib.redirect_stdout(io.StringIO()):
+        gt = COCO(str(gt_path))
+    images = gt.loadImgs(gt.getImgIds())
+
+    dets, ms = {}, []
+    t0 = time.time()
+    with Pool(args.workers, initializer=_init, initargs=(str(args.model_dir), args.threads)) as pool:
+        for n, (image_id, d, t) in enumerate(pool.imap_unordered(_detect, images, chunksize=2), 1):
+            dets[image_id], _ = d, ms.append(t)
+            if n % 100 == 0:
+                print(f"{n}/{len(images)} images, {time.time() - t0:.0f} s", flush=True)
+
+    results = [{"image_id": i, "category_id": classes.CLASSES[d["class_id"]]["coco_category_id"],
+                "bbox": [d["box_xyxy"][0], d["box_xyxy"][1], d["box_xyxy"][2] - d["box_xyxy"][0],
+                         d["box_xyxy"][3] - d["box_xyxy"][1]], "score": d["score"]}
+               for i, ds in dets.items() for d in ds]
+    out_dir = ROOT / "outputs" / "eval"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / f"{args.run}_{args.split}_detections.json").write_text(json.dumps(results))
+
+    evaluation = {
+        "run": args.run, "model_version": manifest["model_version"], "model_sha256": manifest["sha256"],
+        "split": args.split, "images": len(images), "classes": [classes.NAMES[c] for c in class_ids],
+        "inference": "gannet.inference.Detector (ONNX Runtime, CPU), same as serving",
+        "scores": coco_scores(gt, results, class_ids),
+        "operating_point": operating_point(gt, dets, class_ids, args.threshold),
+        "detections": len(results),
+        "latency_ms": {"p50": round(statistics.median(ms)), "p95": round(float(np.percentile(ms, 95))),
+                       "note": f"{args.workers} workers x {args.threads} threads, shared CPU; not a benchmark"},
+        "evaluated_at": datetime.now(ZoneInfo("America/St_Johns")).isoformat(timespec="seconds"),
+    }
+    run_dir = ROOT / "experiments" / args.run
+    run_dir.mkdir(parents=True, exist_ok=True)
+    (run_dir / f"eval_{args.split}.json").write_text(json.dumps(evaluation, indent=2) + "\n")
+    write_results_md()
+
+    s, op = evaluation["scores"], evaluation["operating_point"]
+    print(f"\n{args.run} on {args.split} ({len(images)} images, classes {evaluation['classes']}):")
+    print({k: v for k, v in s.items() if k != "cocoeval_summary"})
+    print(op)
+
+
+if __name__ == "__main__":
+    main()
