@@ -123,4 +123,6 @@ The COCO-pretrained model predicts 80 COCO classes. For comparison with Gannet:
 | person | 0 | swimmer (0) |
 | boat | 8 | boat (1) |
 
-All other COCO classes are discarded. The stock model is scored only on swimmer and boat; it has no AP for jetski, life_saving_appliances or buoy. **Verify** the indices at Step 5.
+All other COCO classes are discarded. The stock model is scored only on swimmer and boat; it has no AP for jetski, life_saving_appliances or buoy. Indices confirmed at Step 5 against Detectron2's `coco_2017_val` metadata; the mapping lives in `gannet/stock.py`.
+
+Label-definition caveat (seen at Step 5): COCO `person` means any human, but SeaDronesSee `swimmer` means a person in the water. People aboard boats and jetski riders are part of the `boat` and `jetski` boxes, so the stock model's person detections on them count as false swimmer alerts.
