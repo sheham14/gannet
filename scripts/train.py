@@ -134,6 +134,12 @@ def main() -> None:
 
     # Train, then evaluate
     torch.cuda.reset_peak_memory_stats()
+    if args.resume:
+        # BestCheckpointer re-points last_checkpoint at model_best.pth, which may be older than the
+        # newest periodic checkpoint; always resume from the newest one.
+        ckpts = sorted((run_dir / "checkpoints").glob("model_[0-9]*.pth"))
+        if ckpts:
+            (run_dir / "checkpoints" / "last_checkpoint").write_text(ckpts[-1].name)
     trainer = Trainer(cfg)
     trainer.resume_or_load(resume=args.resume)
     trainer.train()
