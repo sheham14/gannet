@@ -1,0 +1,14 @@
+{
+  "run": "run-000-overfit",
+  "created_at": "2026-12-13T02:14:32-03:30",
+  "config_source": "configs/overfit.yaml",
+  "base": "COCO-Detection/faster_rcnn_R_50_FPN_3x.yaml",
+  "init_weights": "https://dl.fbaipublicfiles.com/detectron2/COCO-Detection/faster_rcnn_R_50_FPN_3x/137849458/model_final_280758.pkl",
+  "git_commit": "98c2c26",
+  "git_dirty": true,
+  "seed": 42,
+  "torch": "2.5.1+cu124",
+  "cuda": "12.4",
+  "detectron2": "0.6",
+  "gpu": "NVIDIA GeForce RTX 4060 Laptop GPU"
+}

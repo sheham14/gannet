@@ -1,0 +1,30 @@
+{
+  "train_dataset": "run-000-overfit_train_subset",
+  "test_dataset": "run-000-overfit_train_subset",
+  "train_split": "train",
+  "test": "train_subset",
+  "train_subset": {
+    "image_ids": [
+      3860,
+      4713,
+      4795,
+      5858,
+      7161,
+      8038,
+      8285,
+      9635,
+      9759,
+      11466,
+      12268,
+      12427,
+      13611,
+      15103,
+      15260,
+      16446
+    ],
+    "n": 16,
+    "seed": 42
+  },
+  "coco_dir": "~/data/gannet/coco",
+  "split_manifest_sha256": "cecdfc942b92087a8ea85dede6f3ad2b1b0e28e7f6e155a1f0cb71cc83d8fdd8"
+}
