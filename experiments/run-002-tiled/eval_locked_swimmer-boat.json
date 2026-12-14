@@ -61,10 +61,6 @@
     "false_alerts_per_100_frames_all": 226.7
   },
   "detections": 25855,
-  "latency_ms": {
-    "p50": 0,
-    "p95": 0,
-    "note": "GPU, PyTorch; not the serving latency"
-  },
+  "latency_ms": null,
   "evaluated_at": "2026-12-14T02:15:19-03:30"
 }

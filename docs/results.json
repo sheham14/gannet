@@ -1,21 +1,21 @@
 {
   "ap50": {
-    "value": null,
-    "model_version": null,
-    "evidence": null,
-    "measured_at": null
+    "value": 83.4,
+    "model_version": "frcnn-r50-tiled-20261213",
+    "evidence": "experiments/run-002-tiled/eval_locked_swimmer-boat.json",
+    "measured_at": "2026-12-14"
   },
   "swimmer_recall": {
-    "value": null,
-    "model_version": null,
-    "evidence": null,
-    "measured_at": null
+    "value": 80.1,
+    "model_version": "frcnn-r50-tiled-20261213",
+    "evidence": "experiments/run-002-tiled/eval_locked_swimmer-boat.json",
+    "measured_at": "2026-12-14"
   },
   "false_alerts_per_100": {
-    "value": null,
-    "model_version": null,
-    "evidence": null,
-    "measured_at": null
+    "value": 174.2,
+    "model_version": "frcnn-r50-tiled-20261213",
+    "evidence": "experiments/run-002-tiled/eval_locked_swimmer-boat.json",
+    "measured_at": "2026-12-14"
   },
   "latency_p50_ms": {
     "value": null,
@@ -30,15 +30,15 @@
     "measured_at": null
   },
   "onnx_parity": {
-    "value": "pass, stock model (517/517 matched, max box diff 0.0001 px)",
-    "model_version": "frcnn-r50-cocostock",
-    "evidence": "models/frcnn-r50-cocostock/parity.json",
-    "measured_at": "2026-12-13"
+    "value": "pass, run 2 on 1024 px tiles (195/195 matched, max box diff 0.0001 px)",
+    "model_version": "frcnn-r50-tiled-20261213",
+    "evidence": "models/frcnn-r50-tiled-20261213/parity.json",
+    "measured_at": "2026-12-14"
   },
   "operating_threshold": {
-    "value": null,
-    "model_version": null,
-    "evidence": null,
-    "measured_at": null
+    "value": 0.4,
+    "model_version": "frcnn-r50-tiled-20261213",
+    "evidence": "experiments/run-002-tiled/sweep_dev_it9000.json (max swimmer F2 on dev)",
+    "measured_at": "2026-12-14"
   }
 }

@@ -106,6 +106,8 @@ Every exported model ships with a `manifest.json` next to its file. The server r
   "training": {
     "run_id": "string",
     "config": "path to the config in the repo",
+    "weights": "checkpoint the graph was exported from (path, or model zoo URL for stock)",
+    "weights_sha256": "sha256 of that checkpoint file, or null for stock",
     "git_commit": "string",
     "dataset": "SeaDronesSee ODv2 (Hugging Face dronefreak/SeaDronesSee)",
     "split_files": ["paths to the split files used"]

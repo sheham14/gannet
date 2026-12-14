@@ -49,6 +49,8 @@
   "training": {
     "run_id": "run-001-resized",
     "config": "experiments/run-001-resized/config.yaml",
+    "weights": "experiments/run-001-resized/checkpoints/model_final.pth",
+    "weights_sha256": "dac6d0ea969025286b39d7ebe046f984c090d3a9bd16f5e209360cbbde666358",
     "git_commit": "5ee8e0a",
     "dataset": "SeaDronesSee ODv2 (Hugging Face dronefreak/SeaDronesSee)",
     "split_files": [

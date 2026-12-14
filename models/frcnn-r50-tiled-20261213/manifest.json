@@ -49,6 +49,8 @@
   "training": {
     "run_id": "run-002-tiled",
     "config": "experiments/run-002-tiled/config.yaml",
+    "weights": "experiments/run-002-tiled/checkpoints/model_0008999.pth",
+    "weights_sha256": "2944ce5f6c0029de1c7e3a93753f66e3de2c78a80c3ee5a68191c1dbfcb8879a",
     "git_commit": "6cb020b",
     "dataset": "SeaDronesSee ODv2 (Hugging Face dronefreak/SeaDronesSee)",
     "split_files": [

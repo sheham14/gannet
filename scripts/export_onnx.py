@@ -161,6 +161,8 @@ def main() -> None:
         "training": {
             "run_id": args.run_id,
             "config": args.config,
+            "weights": args.weights,
+            "weights_sha256": None if stock else hashlib.sha256(Path(args.weights).read_bytes()).hexdigest(),
             "git_commit": git_commit(),
             "dataset": "COCO 2017 (stock weights)" if stock
                        else "SeaDronesSee ODv2 (Hugging Face dronefreak/SeaDronesSee)",
