@@ -1,12 +1,14 @@
 // Draws a live run's real pipeline events (gannet/tiling.py): the tile grid, each tile's raw boxes as it finishes,
 // the merge across tiles, then the alert threshold. Teaching view for what tiled inference does to a 4K frame.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api, type CompactBox, type Frame, type ProgressEvent } from './api'
 import { CLASS_NAMES, CLASS_STYLE } from './classes'
 
 type TilesEvent = Extract<ProgressEvent, { stage: 'tiles' }>
 type TileEvent = Extract<ProgressEvent, { stage: 'tile' }>
 type MergedEvent = Extract<ProgressEvent, { stage: 'merged' }>
+
+const MERGE_COLOUR = '#ffffff' // tile boxes that are one object seen by several tiles
 
 export default function Pipeline({
   frame,
@@ -19,45 +21,36 @@ export default function Pipeline({
   threshold: number
   fog: number
 }) {
-  const [view, setView] = useState<'before' | 'after'>('after')
+  const [view, setView] = useState<'before' | 'after'>('before')
   const tiles = progress.find((e): e is TilesEvent => e.stage === 'tiles')
   const done = progress.filter((e): e is TileEvent => e.stage === 'tile')
   const merged = progress.find((e): e is MergedEvent => e.stage === 'merged')
+
+  // When the merge arrives, show the tile boxes for a moment, then play the merge once
+  const mergedReady = merged !== undefined
+  useEffect(() => {
+    if (!mergedReady) return
+    const timer = window.setTimeout(() => setView('after'), 1200)
+    return () => window.clearTimeout(timer)
+  }, [mergedReady])
+
   if (!tiles) return null
 
   const [w, h] = tiles.frame
   const doneIdx = new Set(done.map((e) => e.idx))
   const runningIdx = merged ? null : done.length
-  const raw = done.flatMap((e) => e.boxes)
-  const showRaw = !merged || view === 'before'
+  const after = merged !== undefined && view === 'after'
   const alerts = merged ? merged.boxes.filter((b) => b[4] >= threshold).length : 0
   const last = done[done.length - 1]
   const pad = Math.max(6, w / 400) // halo so small boxes show on a phone
   const font = Math.round(tiles.tile / 9)
-  // how many tile boxes each merged box absorbed (same class, mostly inside it): shown as "x2" after the merge
-  const absorbed = (m: CompactBox) =>
-    raw.filter((r) => {
-      if (r[5] !== m[5]) return false
-      const iw = Math.max(0, Math.min(r[2], m[2]) - Math.max(r[0], m[0]))
-      const ih = Math.max(0, Math.min(r[3], m[3]) - Math.max(r[1], m[1]))
-      return iw * ih > 0.5 * (r[2] - r[0]) * (r[3] - r[1])
-    }).length
+  const rect = (b: CompactBox) => ({ x: b[0] - pad, y: b[1] - pad, w: b[2] - b[0] + 2 * pad, h: b[3] - b[1] + 2 * pad })
 
-  const box = (b: CompactBox, i: number, faint: boolean, translucent = false) => (
-    <rect
-      key={i}
-      x={b[0] - pad}
-      y={b[1] - pad}
-      width={b[2] - b[0] + 2 * pad}
-      height={b[3] - b[1] + 2 * pad}
-      fill="none"
-      stroke={CLASS_STYLE[CLASS_NAMES[b[5]]]?.colour ?? '#fff'}
-      strokeWidth={faint ? 1.5 : 2.5}
-      strokeDasharray={faint ? '4 3' : undefined}
-      opacity={translucent ? 0.5 : faint ? 0.6 : 1} // translucent raw boxes: duplicates stack brighter
-      vectorEffect="non-scaling-stroke"
-    />
-  )
+  // Each tile box, and the merged box it became (from the server's merge, not a guess)
+  const group = new Map<string, number>()
+  merged?.members.forEach((members, g) => members.forEach(([tile, k]) => group.set(`${tile}-${k}`, g)))
+  const raw = done.flatMap((e) => e.boxes.map((b, k) => ({ key: `${e.idx}-${k}`, b, g: group.get(`${e.idx}-${k}`) })))
+  const size = (g: number | undefined) => (g === undefined || !merged ? 1 : merged.members[g].length)
 
   return (
     <div className="pipeline">
@@ -76,33 +69,55 @@ export default function Pipeline({
               )}
             </g>
           ))}
-          {showRaw
-            ? raw.map((b, i) => box(b, i, false, true))
-            : merged.boxes.map((b, i) => {
-                const n = absorbed(b)
-                return (
-                  <g key={i}>
-                    {box(b, i, b[4] < threshold)}
-                    {n > 1 && (
-                      <text x={b[2] + pad * 2} y={b[1]} className="absorbed" fontSize={font * 0.8}>
-                        ×{n}
-                      </text>
-                    )}
-                  </g>
-                )
-              })}
+          {raw.map(({ key, b, g }) => {
+            const from = rect(b)
+            const target = after && g !== undefined ? rect(merged.boxes[g]) : from
+            const faint = after && g !== undefined && merged.boxes[g][4] < threshold
+            return (
+              <rect
+                key={key}
+                className="tilebox"
+                x={from.x}
+                y={from.y}
+                width={from.w}
+                height={from.h}
+                stroke={size(g) > 1 ? MERGE_COLOUR : (CLASS_STYLE[CLASS_NAMES[b[5]]]?.colour ?? '#fff')}
+                strokeWidth={faint ? 1.5 : 2.5}
+                strokeDasharray={faint ? '4 3' : undefined}
+                opacity={faint ? 0.6 : 1}
+                vectorEffect="non-scaling-stroke"
+                style={{
+                  // slide and resize onto the merged box (transform-origin is the box's top-left corner)
+                  transform: `translate(${target.x - from.x}px, ${target.y - from.y}px) scale(${target.w / from.w}, ${target.h / from.h})`,
+                }}
+              />
+            )
+          })}
+          {merged?.boxes.map((b, g) =>
+            size(g) > 1 ? (
+              <text key={g} x={b[2] + pad * 2} y={b[1]} className={`absorbed ${after ? 'shown' : ''}`} fontSize={font * 0.8}>
+                ×{size(g)}
+              </text>
+            ) : null,
+          )}
         </svg>
       </div>
 
       {merged && (
-        <div className="seg">
-          <button className={view === 'before' ? 'on' : ''} onClick={() => setView('before')}>
-            Before merge ({merged.before})
-          </button>
-          <button className={view === 'after' ? 'on' : ''} onClick={() => setView('after')}>
-            After merge ({merged.after})
-          </button>
-        </div>
+        <>
+          <div className="seg">
+            <button className={view === 'before' ? 'on' : ''} onClick={() => setView('before')}>
+              Before merge ({merged.before})
+            </button>
+            <button className={view === 'after' ? 'on' : ''} onClick={() => setView('after')}>
+              After merge ({merged.after})
+            </button>
+          </div>
+          <p className="small muted legend-note">
+            <span className="swatch" style={{ background: MERGE_COLOUR }} /> White: the same object seen by more than
+            one tile; the merge fuses them into one box (×n). Coloured: seen by one tile only, kept as it is.
+          </p>
+        </>
       )}
 
       <ol className="steps small">

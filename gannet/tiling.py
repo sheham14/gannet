@@ -76,28 +76,36 @@ def touches_seam(box: list[float], x0: int, y0: int, tw: int, th: int, frame_w: 
             or (x0 + tw < frame_w and x2 >= tw - SEAM_PX) or (y0 + th < frame_h and y2 >= th - SEAM_PX))
 
 
-def merge_across_tiles(items: list[TileDetection]) -> list[Detection]:
-    """Greedy cross-tile merge; see the module docstring."""
-    out: list[Detection] = []
+def merge_groups(items: list[TileDetection]) -> list[tuple[Detection, list[int]]]:
+    """Greedy cross-tile merge (see the module docstring): each merged detection with the indices of the items
+    it absorbed, highest score first. The first index is the item whose score and class it keeps."""
+    out: list[tuple[Detection, list[int]]] = []
     for cls in sorted({it.det.class_id for it in items}):
-        pending = sorted((it for it in items if it.det.class_id == cls), key=lambda it: it.det.score, reverse=True)
+        pending = sorted((i for i, it in enumerate(items) if it.det.class_id == cls),
+                         key=lambda i: items[i].det.score, reverse=True)
         while pending:
-            first = pending.pop(0)
+            first = items[pending[0]]
+            members = [pending.pop(0)]
             box, tiles, at_seam = list(first.det.box_xyxy), {first.tile}, first.at_seam
             rest = []
-            for other in pending:
-                b = other.det.box_xyxy
+            for i in pending:
+                other, b = items[i], items[i].det.box_xyxy
                 same_object = iou(box, b) >= MERGE_IOU or ((at_seam or other.at_seam) and ios(box, b) >= MERGE_IOS)
                 if other.tile not in tiles and same_object:
                     box = [min(box[0], b[0]), min(box[1], b[1]), max(box[2], b[2]), max(box[3], b[3])]
                     tiles.add(other.tile)
                     at_seam = at_seam or other.at_seam
+                    members.append(i)
                 else:
-                    rest.append(other)
+                    rest.append(i)
             pending = rest
-            out.append(replace(first.det, box_xyxy=[round(v, 1) for v in box]))
-    out.sort(key=lambda d: d.score, reverse=True)
+            out.append((replace(first.det, box_xyxy=[round(v, 1) for v in box]), members))
+    out.sort(key=lambda g: g[0].score, reverse=True)
     return out
+
+
+def merge_across_tiles(items: list[TileDetection]) -> list[Detection]:
+    return [det for det, _ in merge_groups(items)]
 
 
 class TiledDetector:
@@ -110,11 +118,13 @@ class TiledDetector:
     def detect(self, image, frame_id: str, on_progress: Callable[[dict], None] | None = None) -> list[Detection]:
         """on_progress, if given, receives one event per pipeline step (the live view in the web app draws them):
         {"stage": "tiles", ...} once, {"stage": "tile", ...} after each tile, {"stage": "merged", ...} at the end.
-        Boxes in events are [x1, y1, x2, y2, score, class_id] in frame pixels."""
+        Boxes in events are [x1, y1, x2, y2, score, class_id] in frame pixels. The merged event's "members" gives,
+        per merged box, the [tile, k] of each tile box it absorbed (k indexes that tile event's boxes)."""
         emit = on_progress or (lambda event: None)
         bgr = image if isinstance(image, np.ndarray) else decode_bgr(image)
         h, w = bgr.shape[:2]
         items: list[TileDetection] = []
+        shown: list[list[int] | None] = []  # per item: [tile, k] if its box was sent in the tile event
         origins = [(x0, y0) for y0 in tile_origins(h, self.tile, self.overlap)
                    for x0 in tile_origins(w, self.tile, self.overlap)]
         emit({"stage": "tiles", "frame": [w, h], "tile": self.tile, "overlap": self.overlap,
@@ -129,12 +139,17 @@ class TiledDetector:
                 found.append(TileDetection(idx, replace(d, box_xyxy=[x1 + x0, y1 + y0, x2 + x0, y2 + y0]),
                                            touches_seam(d.box_xyxy, x0, y0, tw, th, w, h)))
             items += found
+            sent = [t for t in found if t.det.score >= EVENT_MIN_SCORE]
+            k = iter(range(len(sent)))
+            shown += [[idx, next(k)] if t.det.score >= EVENT_MIN_SCORE else None for t in found]
             emit({"stage": "tile", "idx": idx, "ms": round((time.perf_counter() - t0) * 1000),
-                  "count": len(found), "boxes": [_compact(t.det) for t in found if t.det.score >= EVENT_MIN_SCORE]})
-        merged = merge_across_tiles(items)
-        emit({"stage": "merged", "before": len(items), "after": len(merged),
-              "boxes": [_compact(d) for d in merged if d.score >= EVENT_MIN_SCORE]})
-        return merged
+                  "count": len(found), "boxes": [_compact(t.det) for t in sent]})
+        groups = merge_groups(items)
+        drawn = [(det, members) for det, members in groups if det.score >= EVENT_MIN_SCORE]
+        emit({"stage": "merged", "before": len(items), "after": len(groups),
+              "boxes": [_compact(det) for det, _ in drawn],
+              "members": [[shown[i] for i in members if shown[i] is not None] for _, members in drawn]})
+        return [det for det, _ in groups]
 
 
 def _compact(d: Detection) -> list:

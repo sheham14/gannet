@@ -165,3 +165,9 @@ a { color: var(--accent); }
 .fog-figs figure { margin: 0; }
 .fog-figs img { width: 100%; border-radius: 6px; display: block; }
 .fog-figs figcaption { color: var(--muted); margin-top: 3px; }
+.pipeline .tilebox { fill: none; transform-box: fill-box; transform-origin: 0 0; transition: transform .8s ease-in-out, opacity .4s; }
+.pipeline .absorbed { opacity: 0; transition: opacity .4s .6s; }
+.pipeline .absorbed.shown { opacity: 1; }
+.legend-note { margin: 0; }
+.legend-note .swatch { display: inline-block; vertical-align: -1px; border: 1px solid var(--line); }
+@media (prefers-reduced-motion: reduce) { .pipeline .tilebox, .pipeline .absorbed { transition: none; } }

@@ -111,3 +111,15 @@ def test_progress_events_describe_the_pipeline():
     assert events[0]["tiles"][0] == [0, 0, 1024, 1024] and events[0]["frame"] == [3840, 2160]
     assert events[1]["boxes"] == [[10, 10, 40, 40, 0.9, 0]]  # tile 0 sits at the origin
     assert events[-1]["before"] == 15 and events[-1]["after"] == len(dets)
+    assert len(events[-1]["members"]) == len(events[-1]["boxes"])  # which tile boxes each merged box absorbed
+    assert sum(len(m) for m in events[-1]["members"]) == 15 and events[-1]["members"][0][0] == [0, 0]
+
+
+def test_merge_groups_name_the_absorbed_boxes():
+    """A box cut by a seam merges with the whole box in the next tile; a box in another place doesn't."""
+    from gannet.tiling import merge_groups
+
+    items = [item(0, [990, 100, 1024, 130], 0.9, at_seam=True), item(1, [990, 100, 1030, 130], 0.8),
+             item(1, [2000, 500, 2030, 530], 0.7)]
+    groups = merge_groups(items)
+    assert [members for _, members in groups] == [[0, 1], [2]]

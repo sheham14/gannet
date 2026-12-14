@@ -9,7 +9,7 @@ export type CompactBox = [number, number, number, number, number, number] // x1,
 export type ProgressEvent =
   | { stage: 'tiles'; frame: [number, number]; tile: number; overlap: number; tiles: [number, number, number, number][] }
   | { stage: 'tile'; idx: number; ms: number; count: number; boxes: CompactBox[] }
-  | { stage: 'merged'; before: number; after: number; boxes: CompactBox[] }
+  | { stage: 'merged'; before: number; after: number; boxes: CompactBox[]; members: [number, number][][] }
 
 export interface Mission {
   id: string
