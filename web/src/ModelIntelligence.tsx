@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, type ModelCard, type RecallBin } from './api'
 import { GroupedBars, LineChart } from './charts'
-import { CLASS_STYLE } from './classes'
+import { CLASS_STYLE, FOG_LEVELS } from './classes'
 
 // Fixed per model, never by rank (dark categorical slots 1-3, validated against --panel)
 const MODEL_COLOUR: Record<string, string> = {
@@ -90,6 +90,7 @@ export default function ModelIntelligence() {
       <ThresholdSection card={card} />
       <BeyondIoU card={card} />
       <Failures card={card} />
+      <FogSection card={card} />
       <ModelDetails card={card} />
     </div>
   )
@@ -296,6 +297,99 @@ function Failures({ card }: { card: ModelCard }) {
           note="The ≥ 50 m band is a single video with an oblique camera: one data point, not a trend."
         />
       </div>
+    </section>
+  )
+}
+
+// Metrics, not models, so they take categorical slots 4, 5 and 7 (validated on --panel), never the model colours
+const FOG_SERIES = [
+  { name: 'Swimmers found', colour: '#c98500', value: (l: ModelCard['fog']['levels'][number]) => l.swimmer_recall },
+  { name: 'Swimmer AP50', colour: '#d55181', value: (l: ModelCard['fog']['levels'][number]) => l.swimmer_ap50 / 100 },
+  { name: 'Boat AP50', colour: '#8b7cf0', value: (l: ModelCard['fog']['levels'][number]) => l.boat_ap50 / 100 },
+]
+const signed = (x: number, digits = 1) => `${x > 0 ? '+' : x < 0 ? '−' : '±'}${Math.abs(x).toFixed(digits)}`
+
+function FogSection({ card }: { card: ModelCard }) {
+  const fog = card.fog
+  return (
+    <section className="panel">
+      <h2>Simulated fog</h2>
+      <p className="muted small">
+        The same test frames with synthetic fog at three strengths: each pixel is blended toward grey, keeping a share t
+        of the scene (I = J·t + A·(1 − t)). Fog washes out contrast, so small dark swimmers fade before large white
+        boats. This ranks sensitivity to poor visibility; it doesn't predict performance in real fog, which would need
+        labelled footage from real fog.
+      </p>
+      <LineChart
+        series={FOG_SERIES.map((m) => ({
+          name: m.name,
+          colour: m.colour,
+          points: fog.levels.map((l) => ({ x: l.level, y: m.value(l) })),
+        }))}
+        xTicks={[0, 1, 2, 3]}
+        yMax={1}
+        yTicks={[0, 0.25, 0.5, 0.75, 1]}
+        xFormat={(x) => FOG_LEVELS[x].label}
+        yFormat={(y) => pct(y)}
+        xLabel="fog level (t = 1, 0.8, 0.6, 0.4)"
+        yLabel="score"
+      />
+      <div className="table-wrap">
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Fog</th>
+              <th>Swimmers found</th>
+              <th>Swimmer AP50</th>
+              <th>Boat AP50</th>
+              <th>False alerts / frame</th>
+            </tr>
+          </thead>
+          <tbody>
+            {fog.levels.map((l) => (
+              <tr key={l.level}>
+                <td className="nowrap">{FOG_LEVELS[l.level].label}</td>
+                <td>
+                  {pct(l.swimmer_recall, 1)}{' '}
+                  {l.level > 0 && <span className="muted">{signed(100 * l.drop.swimmer_recall)}</span>}
+                </td>
+                <td>
+                  {l.swimmer_ap50.toFixed(1)} {l.level > 0 && <span className="muted">{signed(l.drop.swimmer_ap50)}</span>}
+                </td>
+                <td>
+                  {l.boat_ap50.toFixed(1)} {l.level > 0 && <span className="muted">{signed(l.drop.boat_ap50)}</span>}
+                </td>
+                <td>{(l.false_swimmer_alerts_per_100 / 100).toFixed(2)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted small">
+        Changes are against clear weather, in points. False alerts fall too: fog lowers the model's confidence in
+        everything, fake swimmers included. Try it on a real frame with "Simulate fog" in Mission Control's live check.
+      </p>
+      {fog.examples.map((ex, i) => (
+        <div key={i}>
+          <h3>
+            Example {i + 1}: {ex.swimmers} swimmers in view
+          </h3>
+          <div className="fog-figs">
+            {FOG_LEVELS.map((f) => (
+              <figure key={f.level}>
+                <img src={ex.images[String(f.level)]} alt={`${f.label} fog`} loading="lazy" />
+                <figcaption className="small">
+                  {f.label}: {ex.found[String(f.level)]} of {ex.swimmers} boxed
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        </div>
+      ))}
+      <p className="muted small">
+        Boxes: the model at {fog.threshold.toFixed(2)} (red swimmer, blue boat). "Boxed" means a box is on the swimmer
+        (IoU ≥ 0.3), so the examples show fog hiding swimmers rather than boxes drifting.
+      </p>
     </section>
   )
 }

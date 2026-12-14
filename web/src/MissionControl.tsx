@@ -10,7 +10,7 @@ import {
   type ReviewAction,
   type SweepPoint,
 } from './api'
-import { CLASS_STYLE, PRIORITY_LABEL, PRIORITY_RANK } from './classes'
+import { CLASS_STYLE, FOG_LEVELS, PRIORITY_LABEL, PRIORITY_RANK } from './classes'
 import Pipeline from './Pipeline'
 
 const POLL_MS = 1500
@@ -400,6 +400,8 @@ function LiveCheck({
   const [elapsed, setElapsed] = useState(0)
   const [result, setResult] = useState<Frame | null>(null)
   const [progress, setProgress] = useState<ProgressEvent[]>([])
+  const [fog, setFog] = useState(0) // "Simulate fog" level for the next run
+  const [ranFog, setRanFog] = useState(0) // level of the run on screen
 
   useEffect(() => {
     if (state !== 'running') return
@@ -413,8 +415,9 @@ function LiveCheck({
     setElapsed(0)
     setResult(null)
     setProgress([])
+    setRanFog(fog)
     try {
-      const live = await api.createMission({ mode: 'live', frame: frame.idx, sequence: mission.sequence })
+      const live = await api.createMission({ mode: 'live', frame: frame.idx, sequence: mission.sequence, fog })
       for (;;) {
         await new Promise((r) => setTimeout(r, LIVE_POLL_MS))
         const m = await api.mission(live.id)
@@ -461,13 +464,17 @@ function LiveCheck({
           {work} on the server's CPU… <strong>{elapsed} s</strong> <span className="muted">(usually about 19 s)</span>
         </div>
       )}
-      {state !== 'idle' && progress.length > 0 && <Pipeline frame={frame} progress={progress} threshold={threshold} />}
+      {state !== 'idle' && progress.length > 0 && (
+        <Pipeline frame={frame} progress={progress} threshold={threshold} fog={ranFog} />
+      )}
       {state === 'done' && result && (
         <>
-          <div className={`badge ${same ? 'match' : 'differs'}`}>
-            {same
-              ? `✓ Live run matches the replay: same ${plural(live)}`
-              : `⚠ Live run differs from the replay: ${plural(live)} live vs ${plural(replayed)} replayed`}
+          <div className={`badge ${ranFog ? 'fog' : same ? 'match' : 'differs'}`}>
+            {ranFog
+              ? `${FOG_LEVELS[ranFog].label} simulated fog: ${plural(live)} vs ${plural(replayed)} in clear weather`
+              : same
+                ? `✓ Live run matches the replay: same ${plural(live)}`
+                : `⚠ Live run differs from the replay: ${plural(live)} live vs ${plural(replayed)} replayed`}
           </div>
           <div className="small muted">
             {seconds.toFixed(1)} s on the server's CPU
@@ -477,9 +484,22 @@ function LiveCheck({
       )}
       {state === 'failed' && <div className="error">The live run failed; the queue may be busy. Try again.</div>}
       {state !== 'running' && (
-        <button className="secondary" onClick={run}>
-          {state === 'idle' ? 'Run live on this frame' : 'Run again'}
-        </button>
+        <>
+          <div className="fog-pick">
+            <span className="small muted">Simulate fog</span>
+            <div className="seg">
+              {FOG_LEVELS.map((f) => (
+                <button key={f.level} className={fog === f.level ? 'on' : ''} onClick={() => setFog(f.level)}>
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <button className="secondary" onClick={run}>
+            {state === 'idle' ? 'Run live on this frame' : 'Run again'}
+            {fog ? ` in ${FOG_LEVELS[fog].label.toLowerCase()} fog` : ''}
+          </button>
+        </>
       )}
     </section>
   )

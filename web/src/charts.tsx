@@ -8,7 +8,8 @@ export interface Series {
   points: { x: number; y: number }[]
 }
 
-const M = { top: 12, right: 76, bottom: 38, left: 46 } // right margin holds the direct labels
+const M = { top: 12, right: 16, bottom: 38, left: 46 }
+const LABEL_SPACE = 100 // right margin for direct labels, only on screens wide enough to spare it
 
 function useWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null)
@@ -70,12 +71,14 @@ export function LineChart({
 }) {
   const [ref, width] = useWidth<HTMLDivElement>()
   const [hover, setHover] = useState<number | null>(null) // index into xs
+  const direct = series.length > 1 && series.length <= 4 && width >= 480 // the legend covers narrow screens
+  const m = { ...M, right: direct ? LABEL_SPACE : M.right }
   const xs = [...new Set(series.flatMap((s) => s.points.map((p) => p.x)))].sort((a, b) => a - b)
   const [x0, x1] = [Math.min(...xTicks, ...xs), Math.max(...xTicks, ...xs)]
-  const iw = width - M.left - M.right
-  const ih = height - M.top - M.bottom
-  const sx = (x: number) => M.left + ((x - x0) / (x1 - x0 || 1)) * iw
-  const sy = (y: number) => M.top + ih - (Math.min(y, yMax) / yMax) * ih
+  const iw = width - m.left - m.right
+  const ih = height - m.top - m.bottom
+  const sx = (x: number) => m.left + ((x - x0) / (x1 - x0 || 1)) * iw
+  const sy = (y: number) => m.top + ih - (Math.min(y, yMax) / yMax) * ih
 
   const onMove = (e: PointerEvent<SVGSVGElement>) => {
     const px = e.clientX - e.currentTarget.getBoundingClientRect().left
@@ -97,32 +100,32 @@ export function LineChart({
       <svg width={width} height={height} onPointerMove={onMove} onPointerLeave={() => setHover(null)}>
         {yTicks.map((t) => (
           <g key={t}>
-            <line className="grid" x1={M.left} x2={M.left + iw} y1={sy(t)} y2={sy(t)} />
-            <text className="tick" x={M.left - 6} y={sy(t)} dy="0.32em" textAnchor="end">
+            <line className="grid" x1={m.left} x2={m.left + iw} y1={sy(t)} y2={sy(t)} />
+            <text className="tick" x={m.left - 6} y={sy(t)} dy="0.32em" textAnchor="end">
               {yFormat(t)}
             </text>
           </g>
         ))}
         {xTicks.map((t) => (
-          <text key={t} className="tick" x={sx(t)} y={M.top + ih + 16} textAnchor="middle">
+          <text key={t} className="tick" x={sx(t)} y={m.top + ih + 16} textAnchor="middle">
             {xFormat(t)}
           </text>
         ))}
-        <text className="axis-label" x={M.left + iw / 2} y={height - 4} textAnchor="middle">
+        <text className="axis-label" x={m.left + iw / 2} y={height - 4} textAnchor="middle">
           {xLabel}
         </text>
-        <text className="axis-label" transform={`translate(11 ${M.top + ih / 2}) rotate(-90)`} textAnchor="middle">
+        <text className="axis-label" transform={`translate(11 ${m.top + ih / 2}) rotate(-90)`} textAnchor="middle">
           {yLabel}
         </text>
         {marker && (
           <g>
-            <line className="marker" x1={sx(marker.x)} x2={sx(marker.x)} y1={M.top} y2={M.top + ih} />
-            <text className="tick" x={sx(marker.x) + 4} y={M.top + 10}>
+            <line className="marker" x1={sx(marker.x)} x2={sx(marker.x)} y1={m.top} y2={m.top + ih} />
+            <text className="tick" x={sx(marker.x) + 4} y={m.top + 10}>
               {marker.label}
             </text>
           </g>
         )}
-        {hx !== null && <line className="crosshair" x1={sx(hx)} x2={sx(hx)} y1={M.top} y2={M.top + ih} />}
+        {hx !== null && <line className="crosshair" x1={sx(hx)} x2={sx(hx)} y1={m.top} y2={m.top + ih} />}
         {series.map((s) => (
           <g key={s.name}>
             <polyline
@@ -143,10 +146,10 @@ export function LineChart({
                 strokeWidth={2}
               />
             ))}
-            {series.length > 1 && series.length <= 4 && (
+            {direct && (
               <text
                 className="direct-label"
-                x={M.left + iw + 8}
+                x={m.left + iw + 8}
                 y={labelY.get(s.name)}
                 dy="0.32em"
               >
@@ -157,7 +160,7 @@ export function LineChart({
         ))}
       </svg>
       {hx !== null && (
-        <Tooltip x={sx(hx)} y={M.top} width={width}>
+        <Tooltip x={sx(hx)} y={m.top} width={width}>
           <div className="tooltip-head">{xFormat(hx)}</div>
           {series.map((s) => {
             const p = s.points.find((q) => q.x === hx)

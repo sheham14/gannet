@@ -12,10 +12,12 @@ export default function Pipeline({
   frame,
   progress,
   threshold,
+  fog,
 }: {
   frame: Frame
   progress: ProgressEvent[]
   threshold: number
+  fog: number
 }) {
   const [view, setView] = useState<'before' | 'after'>('after')
   const tiles = progress.find((e): e is TilesEvent => e.stage === 'tiles')
@@ -60,7 +62,7 @@ export default function Pipeline({
   return (
     <div className="pipeline">
       <div className="frame" style={{ aspectRatio: `${w} / ${h}` }}>
-        <img src={api.frameImage(frame.id)} alt={`Frame ${frame.idx + 1}, live run`} />
+        <img src={api.frameImage(frame.id, fog)} alt={`Frame ${frame.idx + 1}, live run`} />
         <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none">
           {tiles.tiles.map(([x, y, tw, th], i) => (
             <g key={i}>

@@ -11,6 +11,14 @@ export const CLASS_STYLE: Record<string, { label: string; colour: string; priori
   buoy: { label: 'Buoy', colour: '#e05bff', priority: 'info' },
 }
 
+// "Simulate fog" levels (gannet/fog.py FOG_LEVELS): transmission t, the share of the scene that shows through
+export const FOG_LEVELS = [
+  { level: 0, label: 'Clear', t: 1.0 },
+  { level: 1, label: 'Light', t: 0.8 },
+  { level: 2, label: 'Moderate', t: 0.6 },
+  { level: 3, label: 'Heavy', t: 0.4 },
+]
+
 export type Priority = 'high' | 'elevated' | 'info'
 export const PRIORITY_RANK: Record<Priority, number> = { high: 0, elevated: 1, info: 2 }
 export const PRIORITY_LABEL: Record<Priority, string> = { high: 'High', elevated: 'Elevated', info: 'Info' }

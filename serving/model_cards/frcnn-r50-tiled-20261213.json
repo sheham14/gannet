@@ -529,5 +529,117 @@
       "caption": "The one genuine miss in the sample: a faint swimmer, legs only"
     }
   ],
-  "built_at": "2026-12-14T12:21:00-03:30"
+  "fog": {
+    "model": "I = J*t + A*(1-t), one constant transmission t per level, A = (215, 215, 215); deterministic",
+    "threshold": 0.4,
+    "levels": [
+      {
+        "level": 0,
+        "transmission": 1.0,
+        "ap": 40.23,
+        "ap50": 74.39,
+        "swimmer_ap50": 74.82,
+        "boat_ap50": 91.93,
+        "swimmer_recall": 0.8006,
+        "false_swimmer_alerts_per_100": 174.2,
+        "false_alerts_per_100_all": 269.3,
+        "drop": {
+          "ap50": 0.0,
+          "swimmer_ap50": 0.0,
+          "boat_ap50": 0.0,
+          "swimmer_recall": 0.0,
+          "false_swimmer_alerts_per_100": 0.0
+        }
+      },
+      {
+        "level": 1,
+        "transmission": 0.8,
+        "ap": 40.19,
+        "ap50": 74.49,
+        "swimmer_ap50": 73.8,
+        "boat_ap50": 91.51,
+        "swimmer_recall": 0.7922,
+        "false_swimmer_alerts_per_100": 175.2,
+        "false_alerts_per_100_all": 257.0,
+        "drop": {
+          "ap50": 0.1,
+          "swimmer_ap50": -1.02,
+          "boat_ap50": -0.42,
+          "swimmer_recall": -0.0084,
+          "false_swimmer_alerts_per_100": 1.0
+        }
+      },
+      {
+        "level": 2,
+        "transmission": 0.6,
+        "ap": 38.89,
+        "ap50": 72.05,
+        "swimmer_ap50": 68.76,
+        "boat_ap50": 91.22,
+        "swimmer_recall": 0.7244,
+        "false_swimmer_alerts_per_100": 165.7,
+        "false_alerts_per_100_all": 249.3,
+        "drop": {
+          "ap50": -2.34,
+          "swimmer_ap50": -6.06,
+          "boat_ap50": -0.71,
+          "swimmer_recall": -0.0762,
+          "false_swimmer_alerts_per_100": -8.5
+        }
+      },
+      {
+        "level": 3,
+        "transmission": 0.4,
+        "ap": 32.86,
+        "ap50": 60.81,
+        "swimmer_ap50": 54.67,
+        "boat_ap50": 88.94,
+        "swimmer_recall": 0.5323,
+        "false_swimmer_alerts_per_100": 130.0,
+        "false_alerts_per_100_all": 202.7,
+        "drop": {
+          "ap50": -13.58,
+          "swimmer_ap50": -20.15,
+          "boat_ap50": -2.99,
+          "swimmer_recall": -0.2683,
+          "false_swimmer_alerts_per_100": -44.2
+        }
+      }
+    ],
+    "examples": [
+      {
+        "source": "NorthSea_Sat_DJI_0126.MP4",
+        "swimmers": 7,
+        "found": {
+          "0": 7,
+          "1": 7,
+          "2": 3,
+          "3": 1
+        },
+        "images": {
+          "0": "/fog/10381_F0.jpg",
+          "1": "/fog/10381_F1.jpg",
+          "2": "/fog/10381_F2.jpg",
+          "3": "/fog/10381_F3.jpg"
+        }
+      },
+      {
+        "source": "DJI_0006_d3.mov",
+        "swimmers": 7,
+        "found": {
+          "0": 7,
+          "1": 6,
+          "2": 5,
+          "3": 1
+        },
+        "images": {
+          "0": "/fog/16130_F0.jpg",
+          "1": "/fog/16130_F1.jpg",
+          "2": "/fog/16130_F2.jpg",
+          "3": "/fog/16130_F3.jpg"
+        }
+      }
+    ]
+  },
+  "built_at": "2026-12-14T14:55:55-03:30"
 }

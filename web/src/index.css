@@ -159,3 +159,9 @@ a { color: var(--accent); }
 .steps li.now::marker { color: #ffc531; }
 .steps li.ok::marker { color: var(--ok); }
 @media (prefers-reduced-motion: reduce) { .pipeline .tile.running { animation: none; } }
+.badge.fog { background: #1d2b36; color: var(--text); }
+.fog-pick { display: flex; flex-direction: column; gap: 4px; }
+.fog-figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 6px 0 12px; }
+.fog-figs figure { margin: 0; }
+.fog-figs img { width: 100%; border-radius: 6px; display: block; }
+.fog-figs figcaption { color: var(--muted); margin-top: 3px; }

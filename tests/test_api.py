@@ -184,3 +184,26 @@ def test_a_live_mission_records_pipeline_progress(client):
     progress = client.get(f"/api/missions/{m['id']}").json()["progress"]
     assert progress[0]["stage"] == "tiles" and progress[-1]["stage"] == "merged"
     assert len([e for e in progress if e["stage"] == "tile"]) == len(progress[0]["tiles"])
+
+
+def test_simulate_fog_is_live_only_and_fogs_the_image(client):
+    from serving.app import worker
+
+    m = client.post("/api/missions", json={"mode": "live", "frame": 0, "fog": 3}).json()
+    assert m["fog"] == 3
+    assert client.post("/api/missions", json={"fog": 2}).status_code == 422  # replays stay clear
+    assert client.post("/api/missions", json={"mode": "live", "fog": 4}).status_code == 422
+
+    seen = []
+
+    class Recorder(CountingDetector):
+        def detect(self, image, frame_id):
+            seen.append(image)
+            return super().detect(image, frame_id)
+
+    worker.run_mission(Recorder(), "12" * 32, uuid.UUID(m["id"]))
+    assert seen[0].mean() > 150  # the model got the fogged pixels (heavy fog pulls everything toward light grey)
+
+    frame_id = client.get(f"/api/missions/{m['id']}/frames").json()[0]["id"]
+    clear, foggy = (client.get(f"/api/frames/{frame_id}/image", params={"fog": f}) for f in (0, 3))
+    assert clear.status_code == foggy.status_code == 200 and clear.content != foggy.content

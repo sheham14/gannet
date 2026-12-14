@@ -22,6 +22,8 @@ from pathlib import Path
 
 from sqlalchemy import select, update
 
+from gannet.fog import apply_fog
+from gannet.inference import decode_bgr
 from gannet.tiling import TiledDetector, load_detector
 
 from .config import settings
@@ -108,10 +110,13 @@ def run_mission(detector, sha256: str, mission_id) -> None:
             computed = []
             live = mission.settings.get("mode") == "live" and isinstance(detector, TiledDetector)
             extra = {"on_progress": progress_recorder(mission_id)} if live else {}
+            fog = mission.settings.get("fog", 0)  # "Simulate fog" (live missions only)
             for frame in frames:
                 t0 = time.perf_counter()
-                dets = [d.to_dict() for d in detector.detect(settings.demo_dir / frame.source, frame_id=str(frame.id),
-                                                             **extra)]
+                image = settings.demo_dir / frame.source
+                if fog:
+                    image = apply_fog(decode_bgr(image), fog)
+                dets = [d.to_dict() for d in detector.detect(image, frame_id=str(frame.id), **extra)]
                 ms = round((time.perf_counter() - t0) * 1000, 1)
                 store_frame(s, mission_id, frame, dets, ms)
                 computed.append({"file": Path(frame.source).name, "inference_ms": ms,

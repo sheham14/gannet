@@ -17,6 +17,7 @@ export interface Mission {
   sequence: string
   model_version: string
   mode: MissionMode
+  fog: number // "Simulate fog" level of a live mission (gannet/fog.py), 0 = clear
   from_cache: boolean | null // replay missions: true once the worker found precomputed detections
   progress: ProgressEvent[] | null
   frames_total: number
@@ -137,6 +138,21 @@ export interface ModelCard {
     sample: { note: string; categories: { name: string; misses: number; false_alerts: number }[] }
   }
   gallery: { src: string; caption: string }[]
+  fog: {
+    model: string
+    threshold: number
+    levels: {
+      level: number
+      transmission: number
+      ap50: number
+      swimmer_ap50: number
+      boat_ap50: number
+      swimmer_recall: number
+      false_swimmer_alerts_per_100: number
+      drop: { ap50: number; swimmer_ap50: number; boat_ap50: number; swimmer_recall: number }
+    }[]
+    examples: { source: string; swimmers: number; found: Record<string, number>; images: Record<string, string> }[]
+  }
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -153,7 +169,7 @@ const post = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.strin
 export const api = {
   model: () => request<ModelInfo>('/api/model'),
   card: () => request<ModelCard>('/api/model/card'),
-  createMission: (body: { mode: MissionMode; frame?: number; sequence?: string }) =>
+  createMission: (body: { mode: MissionMode; frame?: number; sequence?: string; fog?: number }) =>
     request<Mission>('/api/missions', post(body)),
   missions: () => request<MissionSummary[]>('/api/missions'),
   mission: (id: string) => request<Mission>(`/api/missions/${id}`),
@@ -161,6 +177,6 @@ export const api = {
   events: (id: string) => request<ReviewEvent[]>(`/api/missions/${id}/events`),
   review: (detectionId: number, action: ReviewAction) =>
     request<Detection>(`/api/detections/${detectionId}/review`, post({ action })),
-  frameImage: (frameId: number) => `/api/frames/${frameId}/image`,
+  frameImage: (frameId: number, fog = 0) => `/api/frames/${frameId}/image${fog ? `?fog=${fog}` : ''}`,
   crop: (detectionId: number) => `/api/detections/${detectionId}/crop`,
 }

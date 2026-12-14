@@ -4,7 +4,7 @@
 
 Reads the model manifest, docs/results.json and experiments/*.json (no new computation), writes
 serving/model_cards/<model_version>.json (served at /api/model/card) and copies the error gallery
-to web/public/gallery/. Rerun after any of those files change.
+and fog examples to web/public/gallery/ and web/public/fog/. Rerun after any of those files change.
 """
 from __future__ import annotations
 
@@ -45,6 +45,7 @@ def main() -> None:
     errors = load("experiments/run-002-tiled/errors_locked.json")
     handsort = load("experiments/run-002-tiled/errors_locked_handsort.json")
     parity = load(f"models/{version}/parity.json")["summary"]
+    fog = load("experiments/run-002-tiled/fog_locked.json")
 
     rows = []
     for name, rel in ROWS:
@@ -82,6 +83,10 @@ def main() -> None:
                        {"name": c["name"], "misses": len(c["misses"]), "false_alerts": len(c["false_alerts"])}
                        for c in handsort["categories"]]}},
         "gallery": [{"src": f"/gallery/{f}", "caption": c} for f, c in GALLERY],
+        "fog": {"model": fog["fog"], "threshold": fog["threshold"], "levels": fog["levels"],
+                "examples": [{"source": ex["source"], "swimmers": ex["swimmers_in_crop"], "found": ex["found_in_crop"],
+                              "images": {lvl: "/fog/" + Path(src).name for lvl, src in ex["images"].items()}}
+                             for ex in fog["examples"]]},
         "built_at": datetime.now(ZoneInfo("America/St_Johns")).isoformat(timespec="seconds"),
     }
     out = ROOT / "serving" / "model_cards" / f"{version}.json"
@@ -91,7 +96,12 @@ def main() -> None:
     gallery.mkdir(parents=True, exist_ok=True)
     for f, _ in GALLERY:
         shutil.copy(ROOT / "docs" / "img" / "errors" / f, gallery / f)
-    print(f"wrote {out.relative_to(ROOT)} and {len(GALLERY)} gallery images")
+    fog_dir = ROOT / "web" / "public" / "fog"
+    fog_dir.mkdir(parents=True, exist_ok=True)
+    for ex in fog["examples"]:
+        for src in ex["images"].values():
+            shutil.copy(ROOT / "docs" / src, fog_dir / Path(src).name)
+    print(f"wrote {out.relative_to(ROOT)}, {len(GALLERY)} gallery images and the fog examples")
 
 
 if __name__ == "__main__":

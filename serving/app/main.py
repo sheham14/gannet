@@ -12,14 +12,16 @@ from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Response
+import numpy as np
+from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.responses import FileResponse
 from PIL import Image
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import selectinload
 
 from gannet import classes
+from gannet.fog import apply_fog
 
 from .config import settings
 from .db import Detection, Frame, Mission, ModelVersion, ReviewEvent, SessionLocal, register_model_version, utcnow
@@ -51,6 +53,7 @@ class MissionCreate(BaseModel):
     # replay: the whole sequence from precomputed detections (see worker); live: one frame, inferred now
     mode: Literal["replay", "live"] = "replay"
     frame: int = 0  # live mode: which frame of the sequence
+    fog: int = Field(0, ge=0, le=3)  # live mode: "Simulate fog" level (gannet.fog), applied before the model runs
 
 
 class DetectionOut(BaseModel):
@@ -78,6 +81,7 @@ class MissionOut(BaseModel):
     sequence: str
     model_version: str
     mode: str
+    fog: int  # "Simulate fog" level of a live mission, 0 = clear
     from_cache: bool | None  # replay missions: True once the worker found precomputed detections
     progress: list[dict] | None  # live missions with a tiled model: pipeline events (gannet.tiling.TiledDetector)
     frames_total: int
@@ -90,7 +94,8 @@ class MissionOut(BaseModel):
 
 def mission_out(m: Mission) -> MissionOut:
     return MissionOut(id=m.id, status=m.status, sequence=m.sequence, model_version=m.model_version.version,
-                      mode=m.settings.get("mode", "live"), from_cache=m.settings.get("from_cache"),
+                      mode=m.settings.get("mode", "live"), fog=m.settings.get("fog", 0),
+                      from_cache=m.settings.get("from_cache"),
                       progress=m.settings.get("progress"),
                       frames_total=m.frames_total, frames_done=m.frames_done, error=m.error,
                       created_at=m.created_at, started_at=m.started_at, finished_at=m.finished_at)
@@ -127,12 +132,14 @@ def create_mission(body: MissionCreate) -> MissionOut:
         if not 0 <= body.frame < len(files):
             raise HTTPException(422, f"frame must be 0 to {len(files) - 1}")
         files = [files[body.frame]]
+    elif body.fog:
+        raise HTTPException(422, "fog is only for live missions; replays show the cached clear-weather run")
     with SessionLocal.begin() as s:
         pending = s.scalar(select(func.count()).select_from(Mission).where(Mission.status.in_(("pending", "running"))))
         if pending >= settings.max_pending_missions:
             raise HTTPException(429, "too many missions in the queue; try again shortly")
         mission = Mission(sequence=name, model_version_id=state["model_version_id"], frames_total=len(files),
-                          settings={"mode": body.mode})
+                          settings={"mode": body.mode, "fog": body.fog} if body.fog else {"mode": body.mode})
         for i, file in enumerate(files):
             with Image.open(settings.demo_dir / name / file) as im:
                 w, h = im.size
@@ -207,7 +214,8 @@ def read_frames(mission_id: uuid.UUID) -> list[FrameOut]:
 
 
 @app.get("/api/frames/{frame_id}/image")
-def frame_image(frame_id: int) -> FileResponse:
+def frame_image(frame_id: int, fog: int = Query(0, ge=0, le=3)) -> Response:
+    """The frame as stored, or with "Simulate fog" applied (the same function the live run uses)."""
     with SessionLocal() as s:
         frame = s.get(Frame, frame_id)
         if frame is None:
@@ -215,7 +223,14 @@ def frame_image(frame_id: int) -> FileResponse:
         path = (settings.demo_dir / frame.source).resolve()
     if settings.demo_dir.resolve() not in path.parents or not path.is_file():
         raise HTTPException(404, "image not found")
-    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
+    cache = {"Cache-Control": "public, max-age=86400"}
+    if not fog:
+        return FileResponse(path, media_type="image/jpeg", headers=cache)
+    with Image.open(path) as im:
+        foggy = Image.fromarray(apply_fog(np.asarray(im.convert("RGB")), fog))  # grey fog: same in RGB or BGR
+    buf = io.BytesIO()
+    foggy.save(buf, "JPEG", quality=85)
+    return Response(buf.getvalue(), media_type="image/jpeg", headers=cache)
 
 
 # --- Operator reviews -------------------------------------------------------------------------
