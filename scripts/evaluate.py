@@ -43,11 +43,13 @@ from gannet.seadronessee import COCO_DIR, IMAGE_ROOT  # noqa: E402
 
 IOU_HIT = 0.5
 _detector: Detector | None = None
+_fog = 0  # synthetic fog level applied to every image (gannet.fog), 0 = none
 
 
-def _init(model_dir: str, threads: int, tiled: bool) -> None:
-    global _detector
+def _init(model_dir: str, threads: int, tiled: bool, fog: int = 0) -> None:
+    global _detector, _fog
     _detector = Detector(model_dir, threads=threads)
+    _fog = fog
     _wrap(tiled)
 
 
@@ -59,8 +61,13 @@ def _wrap(tiled: bool) -> None:
 
 
 def _detect(image: dict) -> tuple[int, list[dict], float]:
+    source = IMAGE_ROOT / image["file_name"]
+    if _fog:
+        from gannet.fog import apply_fog
+        from gannet.inference import decode_bgr
+        source = apply_fog(decode_bgr(source), _fog)
     t0 = time.perf_counter()
-    dets = _detector.detect(IMAGE_ROOT / image["file_name"], frame_id=str(image["id"]))
+    dets = _detector.detect(source, frame_id=str(image["id"]))
     return image["id"], [d.to_dict() for d in dets], (time.perf_counter() - t0) * 1000
 
 
@@ -130,7 +137,8 @@ def write_results_md() -> None:
         s, op = e["scores"], e["operating_point"]
         ap = lambda n: f"{s[n]:.1f}" if s.get(n) is not None else "–"
         rec = op["recall"].get("swimmer")
-        rows.append(f"| {e['run']} | `{e['model_version']}` | {e['split']} | {', '.join(e['classes'])} | "
+        split = e["split"] + (f" (fog F{e['fog_level']})" if e.get("fog_level") else "")
+        rows.append(f"| {e['run']} | `{e['model_version']}` | {split} | {', '.join(e['classes'])} | "
                     f"{ap('AP')} | {ap('AP50')} | {ap('AP_small')} | {ap('AP-swimmer')} | "
                     f"{'–' if rec is None else f'{100 * rec:.1f}'} | {op['false_alerts_per_100_frames_all']} | "
                     f"{op['threshold']} | {e['evaluated_at'][:10]} |")
@@ -163,6 +171,7 @@ def main() -> None:
     p.add_argument("--tiled", action="store_true", help="tile each frame and merge across tiles (gannet.tiling)")
     p.add_argument("--classes", help="comma-separated class names to score, e.g. swimmer,boat")
     p.add_argument("--tag", default="", help="suffix for the result file, e.g. _swimmer-boat")
+    p.add_argument("--fog", type=int, default=0, choices=[0, 1, 2, 3], help="apply synthetic fog level (gannet.fog)")
     p.add_argument("--reuse", help="rescore saved detections (tag of an earlier run on the same split) "
                                    "instead of running inference, e.g. for a --classes subset")
     args = p.parse_args()
@@ -189,6 +198,8 @@ def main() -> None:
 
     dets, ms = {}, []
     t0 = time.time()
+    global _fog
+    _fog = args.fog
     if args.reuse is not None:
         prev = ROOT / "outputs" / "eval" / f"{args.run}_{args.split}{args.reuse}_detections.json"
         class_by_coco = {c["coco_category_id"]: c["id"] for c in classes.CLASSES}
@@ -217,7 +228,7 @@ def main() -> None:
             if n % 200 == 0:
                 print(f"{n}/{len(images)} images, {time.time() - t0:.0f} s", flush=True)
     else:
-        with Pool(args.workers, initializer=_init, initargs=(str(args.model_dir), args.threads, args.tiled)) as pool:
+        with Pool(args.workers, initializer=_init, initargs=(str(args.model_dir), args.threads, args.tiled, args.fog)) as pool:
             for n, (image_id, d, t) in enumerate(pool.imap_unordered(_detect, images, chunksize=2), 1):
                 dets[image_id], _ = d, ms.append(t)
                 if n % 100 == 0:
@@ -240,6 +251,8 @@ def main() -> None:
                         else f"gannet.torch_detector.TorchDetector (Detectron2, GPU), test size "
                              f"{args.min_size or 'from config'}/{args.max_size or 'from config'}"),
         "backend": args.backend,
+        "tag": args.tag,
+        "fog_level": args.fog,
         "tiled": args.tiled,
         "scores": coco_scores(gt, results, class_ids),
         "operating_point": operating_point(gt, dets, class_ids, args.threshold),

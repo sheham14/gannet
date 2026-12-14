@@ -47,8 +47,16 @@ MAX_BOX_DIFF, MAX_SCORE_DIFF = 1.0, 0.01
 OUT_DIR = ROOT / "outputs" / "parity"
 
 
-def pick_images(coco: dict) -> list[tuple[str, np.ndarray, dict | None]]:
-    """(label, BGR image, coco image entry or None for crops)."""
+def tile_around_box(img: np.ndarray, im: dict, boxes: list, size: int) -> np.ndarray:
+    """A size x size crop of a frame containing its first box (what a tile model sees)."""
+    x, y, w, h = boxes[0] if boxes else (0, 0, 0, 0)
+    x0 = int(min(max(0, x + w / 2 - size / 2), max(0, im["width"] - size)))
+    y0 = int(min(max(0, y + h / 2 - size / 2), max(0, im["height"] - size)))
+    return img[y0:y0 + size, x0:x0 + size].copy()
+
+
+def pick_images(coco: dict, tile: int | None = None) -> list[tuple[str, np.ndarray, dict | None]]:
+    """(label, BGR image, coco image entry or None for crops). With tile, real images become tiles."""
     rng = random.Random(SEED)
     counts = Counter(a["image_id"] for a in coco["annotations"])
     by_drone = defaultdict(list)
@@ -58,21 +66,29 @@ def pick_images(coco: dict) -> list[tuple[str, np.ndarray, dict | None]]:
     ids = {im["id"] for im in chosen}
     by_id = {im["id"]: im for im in coco["images"]}
     chosen += [by_id[i] for i, _ in counts.most_common(BUSIEST * 2) if i not in ids][:BUSIEST]
-    picked = [(f"{im['id']}_{im['drone']}", cv2.imread(str(IMAGE_ROOT / im["file_name"])), im) for im in chosen]
-
-    # Empty water: 1344x800 windows from 4K frames that touch no ground-truth box
-    boxes = defaultdict(list)
+    boxes_by_image = defaultdict(list)
     for a in coco["annotations"]:
-        boxes[a["image_id"]].append(a["bbox"])
+        boxes_by_image[a["image_id"]].append(a["bbox"])
+    picked = []
+    for im in chosen:
+        img = cv2.imread(str(IMAGE_ROOT / im["file_name"]))
+        if tile:
+            picked.append((f"{im['id']}_{im['drone']}_tile", tile_around_box(img, im, boxes_by_image[im["id"]], tile), None))
+        else:
+            picked.append((f"{im['id']}_{im['drone']}", img, im))
+
+    # Empty water: windows (1344x800, or tile-sized) from 4K frames that touch no ground-truth box
+    boxes = boxes_by_image
     big = [im for im in coco["images"] if im["width"] >= 3840]
+    ch, cw = (tile, tile) if tile else (800, 1344)
     crops = 0
     while crops < EMPTY_CROPS:
         im = rng.choice(big)
-        x0, y0 = rng.randrange(0, im["width"] - 1344), rng.randrange(0, im["height"] - 800)
-        if any(x < x0 + 1344 + 20 and x + w > x0 - 20 and y < y0 + 800 + 20 and y + h > y0 - 20
+        x0, y0 = rng.randrange(0, im["width"] - cw), rng.randrange(0, im["height"] - ch)
+        if any(x < x0 + cw + 20 and x + w > x0 - 20 and y < y0 + ch + 20 and y + h > y0 - 20
                for x, y, w, h in boxes[im["id"]]):
             continue
-        img = cv2.imread(str(IMAGE_ROOT / im["file_name"]))[y0:y0 + 800, x0:x0 + 1344].copy()
+        img = cv2.imread(str(IMAGE_ROOT / im["file_name"]))[y0:y0 + ch, x0:x0 + cw].copy()
         picked.append((f"empty_{im['id']}_{x0}_{y0}", img, None))
         crops += 1
     return picked
@@ -100,6 +116,7 @@ def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--version", required=True)
     p.add_argument("--weights", help="defaults to the stock model zoo weights")
+    p.add_argument("--tile", type=int, help="tile model: feed tile-sized crops instead of whole frames")
     args = p.parse_args()
     model_dir = ROOT / "models" / args.version
     manifest = json.loads((model_dir / "manifest.json").read_text())
@@ -112,14 +129,14 @@ def main() -> None:
     session = ort.InferenceSession(str(model_dir / "model.onnx"), providers=["CPUExecutionProvider"])
     reference = DefaultPredictor(cfg)  # Detectron2's own preprocessing (ResizeShortestEdge)
     coco = json.loads((COCO_DIR / "dev.json").read_text())
-    images = pick_images(coco)
+    images = pick_images(coco, args.tile)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
 
     rows, t_torch, t_ort = [], [], []
-    x0, _ = fit_and_pad(images[0][1], H, W)
+    x0, _ = fit_and_pad(images[0][1], H, W, manifest["input"].get("min_size", 800), manifest["input"].get("max_size", 1333))
     session.run(None, {"image": x0})  # warm-up
     for label, img, im in images:
-        x, scale = fit_and_pad(img, H, W)
+        x, scale = fit_and_pad(img, H, W, manifest["input"].get("min_size", 800), manifest["input"].get("max_size", 1333))
         t0 = time.perf_counter()
         with torch.no_grad():
             inst = model.inference([{"image": torch.from_numpy(x)}], do_postprocess=False)[0]

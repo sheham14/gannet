@@ -60,12 +60,12 @@ def inference(model, inputs):
     return [{"instances": model.inference(inputs, do_postprocess=False)[0]}]
 
 
-def sample_input(height: int, width: int) -> torch.Tensor:
+def sample_input(height: int, width: int, min_size: int, max_size: int) -> torch.Tensor:
     """A real dev frame (busiest one), so tracing follows the path real images take."""
     coco = json.loads((COCO_DIR / "dev.json").read_text())
     counts = Counter(a["image_id"] for a in coco["annotations"])
     image = next(im for im in coco["images"] if im["id"] == counts.most_common(1)[0][0])
-    x, _ = fit_and_pad(cv2.imread(str(IMAGE_ROOT / image["file_name"])), height, width)
+    x, _ = fit_and_pad(cv2.imread(str(IMAGE_ROOT / image["file_name"])), height, width, min_size, max_size)
     return torch.from_numpy(x)
 
 
@@ -104,7 +104,7 @@ def main() -> None:
     assert args.height % 32 == 0 and args.width % 32 == 0, "input size must be a multiple of 32"
 
     model, cfg = load_model(args.config, args.weights)
-    image = sample_input(args.height, args.width)
+    image = sample_input(args.height, args.width, cfg.INPUT.MIN_SIZE_TEST, cfg.INPUT.MAX_SIZE_TEST)
     adapter = TracingAdapter(model, [{"image": image}], inference)
 
     # Name the flat outputs by matching them to the Instances fields they came from
