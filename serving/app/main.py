@@ -8,6 +8,7 @@ import json
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
@@ -19,7 +20,7 @@ from sqlalchemy.orm import selectinload
 from gannet import classes
 
 from .config import settings
-from .db import Frame, Mission, SessionLocal, register_model_version
+from .db import Detection, Frame, Mission, ReviewEvent, SessionLocal, register_model_version, utcnow
 
 state: dict = {}
 
@@ -161,3 +162,58 @@ def frame_image(frame_id: int) -> FileResponse:
     if settings.demo_dir.resolve() not in path.parents or not path.is_file():
         raise HTTPException(404, "image not found")
     return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
+
+
+# --- Operator reviews -------------------------------------------------------------------------
+# A confirm, dismiss or reset changes the detection's review_status and records a review_events row
+# in ONE transaction, so the audit log can never disagree with the data. The model's original
+# prediction (class, score, box) is never changed. The row lock (SELECT ... FOR UPDATE) makes two
+# operators reviewing the same alert at once queue up, so previous_status is always accurate.
+
+REVIEW_ACTIONS = {"confirm": "confirmed", "dismiss": "dismissed", "reset": "pending"}
+
+
+class ReviewIn(BaseModel):
+    action: Literal["confirm", "dismiss", "reset"]
+
+
+class ReviewEventOut(BaseModel):
+    id: int
+    detection_id: int
+    frame_idx: int
+    class_name: str
+    score: float
+    action: str
+    previous_status: str
+    new_status: str
+    created_at: datetime
+
+
+@app.post("/api/detections/{detection_id}/review")
+def review_detection(detection_id: int, body: ReviewIn) -> DetectionOut:
+    new_status = REVIEW_ACTIONS[body.action]
+    with SessionLocal.begin() as s:
+        det = s.scalars(select(Detection).where(Detection.id == detection_id).with_for_update()).first()
+        if det is None:
+            raise HTTPException(404, "detection not found")
+        if det.review_status != new_status:  # repeating the same decision is a no-op, not a new event
+            s.add(ReviewEvent(detection_id=det.id, action=body.action, previous_status=det.review_status,
+                              new_status=new_status, created_at=utcnow()))
+            det.review_status = new_status
+        return DetectionOut(id=det.id, class_id=det.class_id, class_name=det.class_name, score=det.score,
+                            box_xyxy=[det.x1, det.y1, det.x2, det.y2], review_status=det.review_status)
+
+
+@app.get("/api/missions/{mission_id}/events")
+def mission_events(mission_id: uuid.UUID) -> list[ReviewEventOut]:
+    """The mission's audit log, newest first."""
+    with SessionLocal() as s:
+        get_mission(s, mission_id)
+        rows = s.execute(select(ReviewEvent, Detection, Frame)
+                         .join(Detection, ReviewEvent.detection_id == Detection.id)
+                         .join(Frame, Detection.frame_id == Frame.id)
+                         .where(Frame.mission_id == mission_id)
+                         .order_by(ReviewEvent.created_at.desc(), ReviewEvent.id.desc())).all()
+        return [ReviewEventOut(id=e.id, detection_id=d.id, frame_idx=f.idx, class_name=d.class_name, score=d.score,
+                               action=e.action, previous_status=e.previous_status, new_status=e.new_status,
+                               created_at=e.created_at) for e, d, f in rows]

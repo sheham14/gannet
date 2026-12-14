@@ -60,7 +60,12 @@ requires-dist = [
 
 [dependency-groups]
 dev = [
+    "alembic>=1.20",
+    "fastapi>=0.168",
+    "httpx>=0.28",
+    "psycopg[binary]>=3.3",
     "pytest>=9.2.0",
+    "sqlalchemy>=2.0",
 ]
 
 [tool.pytest.ini_options]
