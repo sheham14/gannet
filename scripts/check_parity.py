@@ -159,7 +159,7 @@ def main() -> None:
         }
 
         # Informational: our pipeline in frame pixels vs DefaultPredictor, confident detections only
-        if im is not None:
+        if not label.startswith("empty_"):
             ref = reference(img)["instances"].to("cpu")
             rk = ref.scores >= 0.5
             ok = os_ >= 0.5
@@ -177,7 +177,7 @@ def main() -> None:
                 cv2.imwrite(str(OUT_DIR / f"{args.version}_{label}.jpg"), cv2.resize(canvas, None, fx=s, fy=s))
         rows.append(row)
 
-    real = [r for r in rows if not r["image"].startswith("empty")]
+    real = [r for r in rows if "vs_default_predictor" in r]
     empty = [r for r in rows if r["image"].startswith("empty")]
     summary = {
         "model_version": args.version,
