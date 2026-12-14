@@ -49,6 +49,7 @@
   "min_score": 0.05,
   "max_detections": 100,
   "operating_threshold": null,
+  "tiling": null,
   "training": {
     "run_id": "detectron2 model zoo 137849458",
     "config": "COCO-Detection/faster_rcnn_R_50_FPN_3x.yaml",

@@ -39,6 +39,7 @@ from gannet import classes  # noqa: E402
 from gannet.preprocess import fit_and_pad  # noqa: E402
 from gannet.seadronessee import COCO_DIR, IMAGE_ROOT  # noqa: E402
 from gannet.stock import COCO_TO_GANNET, STOCK_CONFIG, STOCK_MODEL_VERSION  # noqa: E402
+from gannet.tiling import OVERLAP, TILE  # noqa: E402
 
 MODELS_DIR = ROOT / "models"
 MIN_SCORE = 0.05  # contracts §4
@@ -95,6 +96,8 @@ def main() -> None:
     p.add_argument("--height", type=int, default=800)
     p.add_argument("--width", type=int, default=1344)
     p.add_argument("--opset", type=int, default=17)
+    p.add_argument("--tiled", action="store_true", help="the model runs on tiles (gannet.tiling TILE and OVERLAP)")
+    p.add_argument("--threshold", type=float, help="operating threshold chosen on dev (Step 12)")
     args = p.parse_args()
     if args.stock:
         args.config, args.weights = STOCK_CONFIG, model_zoo.get_checkpoint_url(STOCK_CONFIG)
@@ -157,7 +160,8 @@ def main() -> None:
         "class_map_to_gannet": {str(k): v for k, v in COCO_TO_GANNET.items()} if stock else None,
         "min_score": MIN_SCORE,
         "max_detections": cfg.TEST.DETECTIONS_PER_IMAGE,
-        "operating_threshold": None,
+        "operating_threshold": args.threshold,
+        "tiling": {"tile": TILE, "overlap": OVERLAP} if args.tiled else None,
         "training": {
             "run_id": args.run_id,
             "config": args.config,

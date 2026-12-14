@@ -45,7 +45,8 @@
   "class_map_to_gannet": null,
   "min_score": 0.05,
   "max_detections": 100,
-  "operating_threshold": null,
+  "operating_threshold": 0.4,
+  "tiling": null,
   "training": {
     "run_id": "run-001-resized",
     "config": "experiments/run-001-resized/config.yaml",

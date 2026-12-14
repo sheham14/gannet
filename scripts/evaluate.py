@@ -181,6 +181,8 @@ def main() -> None:
     p.add_argument("--fog", type=int, default=0, choices=[0, 1, 2, 3], help="apply synthetic fog level (gannet.fog)")
     p.add_argument("--reuse", help="rescore saved detections (tag of an earlier run on the same split) "
                                    "instead of running inference, e.g. for a --classes subset")
+    p.add_argument("--resume", action="store_true",
+                   help="onnx backend: keep frames already in the partial file and do the rest")
     args = p.parse_args()
 
     if args.backend == "onnx":
@@ -235,11 +237,26 @@ def main() -> None:
             if n % 200 == 0:
                 print(f"{n}/{len(images)} images, {time.time() - t0:.0f} s", flush=True)
     else:
-        with Pool(args.workers, initializer=_init, initargs=(str(args.model_dir), args.threads, args.tiled, args.fog)) as pool:
-            for n, (image_id, d, t) in enumerate(pool.imap_unordered(_detect, images, chunksize=2), 1):
+        # Each frame is appended as it finishes, so an interrupted run (sleep, WSL restart) loses at most
+        # the frames in flight; --resume picks up from the file
+        partial = ROOT / "outputs" / "eval" / f"{args.run}_{args.split}{args.tag}_partial.jsonl"
+        partial.parent.mkdir(parents=True, exist_ok=True)
+        if args.resume and partial.exists():
+            for line in partial.read_text().splitlines():
+                r = json.loads(line)
+                dets[r["image_id"]], _ = r["dets"], ms.append(r["ms"])
+            print(f"resuming: {len(dets)} frames already done", flush=True)
+        else:
+            partial.unlink(missing_ok=True)
+        todo = [im for im in images if im["id"] not in dets]
+        with Pool(args.workers, initializer=_init, initargs=(str(args.model_dir), args.threads, args.tiled, args.fog)) as pool, \
+                open(partial, "a") as f:
+            for n, (image_id, d, t) in enumerate(pool.imap_unordered(_detect, todo, chunksize=1), 1):
                 dets[image_id], _ = d, ms.append(t)
-                if n % 100 == 0:
-                    print(f"{n}/{len(images)} images, {time.time() - t0:.0f} s", flush=True)
+                f.write(json.dumps({"image_id": image_id, "dets": d, "ms": t}) + "\n")
+                f.flush()
+                if n % 25 == 0:
+                    print(f"{len(dets)}/{len(images)} images, {time.time() - t0:.0f} s", flush=True)
 
     dets = {i: [d for d in ds if d["class_id"] in class_ids] for i, ds in dets.items()}
     results = [{"image_id": i, "category_id": classes.CLASSES[d["class_id"]]["coco_category_id"],

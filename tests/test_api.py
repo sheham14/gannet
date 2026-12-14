@@ -8,6 +8,8 @@ In CI a postgres service provides it.
 from __future__ import annotations
 
 import os
+import tempfile
+import uuid
 
 import pytest
 
@@ -18,6 +20,8 @@ if DB_URL:
     os.environ["DATABASE_URL"] = DB_URL
     os.environ.setdefault("MODEL_DIR", "models/frcnn-r50-cocostock")  # only its manifest.json is read
     os.environ.setdefault("DEMO_DIR", "serving/demo")
+    os.environ["CACHE_DIR"] = tempfile.mkdtemp(prefix="gannet-cache-")
+    os.environ["REPLAY_SECONDS_PER_FRAME"] = "0"
 
 
 @pytest.fixture(scope="module")
@@ -104,3 +108,44 @@ def test_bad_input_is_rejected(client, detection_id):
     _, det_id = detection_id
     assert client.post(f"/api/detections/{det_id}/review", json={"action": "approve"}).status_code == 422
     assert client.post("/api/detections/999999999/review", json={"action": "confirm"}).status_code == 404
+
+
+class CountingDetector:
+    """Stands in for the model: one swimmer per frame, and counts how often it's called."""
+    version = "fake-model"
+
+    def __init__(self):
+        self.calls = 0
+
+    def detect(self, image, frame_id):
+        from gannet.inference import Detection
+        self.calls += 1
+        return [Detection(frame_id, 0, "swimmer", 0.9, [1.0, 2.0, 30.0, 40.0], self.version)]
+
+
+def test_a_live_mission_is_one_frame(client):
+    r = client.post("/api/missions", json={"mode": "live", "frame": 2}).json()
+    assert (r["mode"], r["frames_total"]) == ("live", 1)
+    assert client.post("/api/missions", json={"mode": "live", "frame": 999}).status_code == 422
+
+
+def test_replay_runs_live_once_then_replays_the_cache(client):
+    from serving.app import worker
+
+    detector, sha = CountingDetector(), "ab" * 32
+    first = client.post("/api/missions", json={}).json()
+    worker.run_mission(detector, sha, uuid.UUID(first["id"]))
+    assert detector.calls == first["frames_total"]
+    assert client.get(f"/api/missions/{first['id']}").json()["from_cache"] is False
+
+    second = client.post("/api/missions", json={}).json()
+    worker.run_mission(detector, sha, uuid.UUID(second["id"]))
+    assert detector.calls == first["frames_total"]  # no new inference
+    m = client.get(f"/api/missions/{second['id']}").json()
+    assert (m["status"], m["mode"], m["from_cache"]) == ("completed", "replay", True)
+    a, b = (client.get(f"/api/missions/{x['id']}/frames").json() for x in (first, second))
+    assert [f["inference_ms"] for f in a] == [f["inference_ms"] for f in b]  # the measured latency is replayed
+    assert [d["box_xyxy"] for f in b for d in f["detections"]] == [[1.0, 2.0, 30.0, 40.0]] * len(b)
+
+    worker.run_mission(detector, "cd" * 32, uuid.UUID(client.post("/api/missions", json={}).json()["id"]))
+    assert detector.calls == 2 * first["frames_total"]  # a different model never reuses the cache

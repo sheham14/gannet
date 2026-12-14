@@ -103,6 +103,7 @@ Every exported model ships with a `manifest.json` next to its file. The server r
   "classes_version": 1,
   "min_score": 0.05,
   "operating_threshold": null,
+  "tiling": null,
   "training": {
     "run_id": "string",
     "config": "path to the config in the repo",
@@ -120,7 +121,8 @@ Every exported model ships with a `manifest.json` next to its file. The server r
 - `input.height` and `input.width` are the fixed ONNX input size (800 x 1344 for the stock export; a multiple of 32).
 - Confirmed at Step 6: mean and std normalization and NMS (for proposals and final detections) are inside the ONNX graph, so the server only resizes, pads, runs the model and rescales boxes. The export script records both by inspecting the graph, including `If` subgraphs.
 - `outputs.names` gives the order of the ONNX outputs; boxes come out in model-input pixels and are mapped back with `gannet.preprocess.boxes_to_frame`.
-- `operating_threshold` stays `null` until Step 12 chooses it.
+- `operating_threshold` stays `null` until Step 12 chooses it (run 2: 0.40, by swimmer F2 on dev).
+- `tiling` is `null` for a model that sees the whole frame, or `{"tile": 1024, "overlap": 0.2}` for one trained on tiles. The server builds its detector from it (`gannet.tiling.load_detector`): each tile is a model input and boxes are merged back into full-frame coordinates (§2).
 
 ## 6. Stock-model mapping (Steps 5 and 10)
 

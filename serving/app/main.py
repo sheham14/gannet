@@ -43,6 +43,9 @@ def sequences() -> dict[str, list[str]]:
 
 class MissionCreate(BaseModel):
     sequence: str | None = None
+    # replay: the whole sequence from precomputed detections (see worker); live: one frame, inferred now
+    mode: Literal["replay", "live"] = "replay"
+    frame: int = 0  # live mode: which frame of the sequence
 
 
 class DetectionOut(BaseModel):
@@ -69,6 +72,8 @@ class MissionOut(BaseModel):
     status: str
     sequence: str
     model_version: str
+    mode: str
+    from_cache: bool | None  # replay missions: True once the worker found precomputed detections
     frames_total: int
     frames_done: int
     error: str | None
@@ -79,6 +84,7 @@ class MissionOut(BaseModel):
 
 def mission_out(m: Mission) -> MissionOut:
     return MissionOut(id=m.id, status=m.status, sequence=m.sequence, model_version=m.model_version.version,
+                      mode=m.settings.get("mode", "live"), from_cache=m.settings.get("from_cache"),
                       frames_total=m.frames_total, frames_done=m.frames_done, error=m.error,
                       created_at=m.created_at, started_at=m.started_at, finished_at=m.finished_at)
 
@@ -109,13 +115,18 @@ def create_mission(body: MissionCreate) -> MissionOut:
     name = body.sequence or next(iter(seqs), None)
     if name not in seqs:
         raise HTTPException(404, f"unknown sequence {name!r}")
+    files = seqs[name]
+    if body.mode == "live":
+        if not 0 <= body.frame < len(files):
+            raise HTTPException(422, f"frame must be 0 to {len(files) - 1}")
+        files = [files[body.frame]]
     with SessionLocal.begin() as s:
         pending = s.scalar(select(func.count()).select_from(Mission).where(Mission.status.in_(("pending", "running"))))
         if pending >= settings.max_pending_missions:
             raise HTTPException(429, "too many missions in the queue; try again shortly")
-        mission = Mission(sequence=name, model_version_id=state["model_version_id"], frames_total=len(seqs[name]),
-                          settings={})
-        for i, file in enumerate(seqs[name]):
+        mission = Mission(sequence=name, model_version_id=state["model_version_id"], frames_total=len(files),
+                          settings={"mode": body.mode})
+        for i, file in enumerate(files):
             with Image.open(settings.demo_dir / name / file) as im:
                 w, h = im.size
             mission.frames.append(Frame(idx=i, source=f"{name}/{file}", width=w, height=h))

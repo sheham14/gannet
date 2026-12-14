@@ -15,6 +15,10 @@ class Settings:
     demo_dir: Path = field(default_factory=lambda: Path(os.environ.get("DEMO_DIR", "serving/demo")))
     max_pending_missions: int = field(default_factory=lambda: int(os.environ.get("MAX_PENDING_MISSIONS", "10")))
     worker_poll_seconds: float = field(default_factory=lambda: float(os.environ.get("WORKER_POLL_SECONDS", "1")))
+    # Replay missions: precomputed detections per (sequence, model) live here, and frames are released at this pace
+    cache_dir: Path = field(default_factory=lambda: Path(os.environ.get("CACHE_DIR", "serving/cache")))
+    replay_seconds_per_frame: float = field(default_factory=lambda: float(
+        os.environ.get("REPLAY_SECONDS_PER_FRAME", "1")))
 
 
 settings = Settings()

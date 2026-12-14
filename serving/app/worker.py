@@ -2,18 +2,27 @@
 
     python -m serving.app.worker
 
-Claims a pending mission with SELECT ... FOR UPDATE SKIP LOCKED, runs every frame through the
-inference contract, stores all detections at score >= 0.05 and commits after each frame so the
-UI can show progress. On startup, missions left in 'running' by a crash are marked 'failed'.
+Claims a pending mission with SELECT ... FOR UPDATE SKIP LOCKED and stores all detections at
+score >= 0.05, committing after each frame so the UI can show progress. On startup, missions left in
+'running' by a crash are marked 'failed'.
+
+Two modes (missions.settings["mode"]):
+- live: every frame goes through the inference contract now.
+- replay: a tiled model takes tens of seconds per 4K frame on the server's CPU, so a sequence's
+  detections are computed once by the same code and cached per (sequence, model sha256), with each
+  frame's measured inference_ms. A replay mission releases the cached frames at a steady pace. If
+  there is no valid cache, the replay runs live and writes it.
 """
 from __future__ import annotations
 
+import json
 import logging
 import time
+from pathlib import Path
 
 from sqlalchemy import select, update
 
-from gannet.inference import Detector
+from gannet.tiling import load_detector
 
 from .config import settings
 from .db import Detection, Frame, Mission, SessionLocal, register_model_version, utcnow
@@ -31,23 +40,67 @@ def claim_mission():
         return mission.id
 
 
-def run_mission(detector: Detector, mission_id) -> None:
+def cache_path(sequence: str, sha256: str) -> Path:
+    return settings.cache_dir / f"{sequence}__{sha256[:12]}.json"
+
+
+def load_cache(sequence: str, sha256: str, files: list[str]) -> dict | None:
+    """The cached run of this sequence by this model, or None if missing or stale."""
+    path = cache_path(sequence, sha256)
+    if not path.is_file():
+        return None
+    cache = json.loads(path.read_text())
+    if cache["sha256"] != sha256 or [f["file"] for f in cache["frames"]] != files:
+        return None
+    return cache
+
+
+def write_cache(sequence: str, sha256: str, model_version: str, frames: list[dict]) -> None:
+    path = cache_path(sequence, sha256)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"sequence": sequence, "model_version": model_version, "sha256": sha256,
+                               "created_at": utcnow().isoformat(), "frames": frames}))
+    tmp.replace(path)  # atomic, so a crash never leaves a half-written cache
+
+
+def store_frame(s, mission_id, frame: Frame, dets: list[dict], inference_ms: float) -> None:
+    frame.inference_ms, frame.processed_at = inference_ms, utcnow()
+    s.add_all(Detection(frame_id=frame.id, class_id=d["class_id"], class_name=d["class_name"], score=d["score"],
+                        x1=d["box_xyxy"][0], y1=d["box_xyxy"][1], x2=d["box_xyxy"][2], y2=d["box_xyxy"][3])
+              for d in dets)
+    s.execute(update(Mission).where(Mission.id == mission_id).values(frames_done=Mission.frames_done + 1))
+    s.commit()
+    log.info("mission %s frame %d: %d detections, inference %.0f ms", mission_id, frame.idx, len(dets), inference_ms)
+
+
+def run_mission(detector, sha256: str, mission_id) -> None:
     with SessionLocal() as s:
+        mission = s.get(Mission, mission_id)
         frames = s.scalars(select(Frame).where(Frame.mission_id == mission_id, Frame.processed_at.is_(None))
                            .order_by(Frame.idx)).all()
-        for frame in frames:
-            t0 = time.perf_counter()
-            dets = detector.detect(settings.demo_dir / frame.source, frame_id=str(frame.id))
-            frame.inference_ms = round((time.perf_counter() - t0) * 1000, 1)
-            frame.processed_at = utcnow()
-            s.add_all(Detection(frame_id=frame.id, class_id=d.class_id, class_name=d.class_name, score=d.score,
-                                x1=d.box_xyxy[0], y1=d.box_xyxy[1], x2=d.box_xyxy[2], y2=d.box_xyxy[3])
-                      for d in dets)
-            s.execute(update(Mission).where(Mission.id == mission_id)
-                      .values(frames_done=Mission.frames_done + 1))
-            s.commit()
-            log.info("mission %s frame %d: %d detections in %.0f ms", mission_id, frame.idx, len(dets),
-                     frame.inference_ms)
+        replay = mission.settings.get("mode") == "replay"
+        files = [Path(f.source).name for f in frames]
+        cache = load_cache(mission.sequence, sha256, files) if replay else None
+        mission.settings = {**mission.settings, "from_cache": cache is not None} if replay else mission.settings
+        s.commit()
+
+        if cache is not None:
+            for frame, cached in zip(frames, cache["frames"]):
+                time.sleep(settings.replay_seconds_per_frame)
+                store_frame(s, mission_id, frame, cached["detections"], cached["inference_ms"])
+        else:
+            computed = []
+            for frame in frames:
+                t0 = time.perf_counter()
+                dets = [d.to_dict() for d in detector.detect(settings.demo_dir / frame.source, frame_id=str(frame.id))]
+                ms = round((time.perf_counter() - t0) * 1000, 1)
+                store_frame(s, mission_id, frame, dets, ms)
+                computed.append({"file": Path(frame.source).name, "inference_ms": ms,
+                                 "detections": [{k: d[k] for k in ("class_id", "class_name", "score", "box_xyxy")}
+                                                for d in dets]})
+            if replay and len(frames) == mission.frames_total:  # a whole sequence: cache it for later replays
+                write_cache(mission.sequence, sha256, detector.version, computed)
         s.execute(update(Mission).where(Mission.id == mission_id)
                   .values(status="completed", finished_at=utcnow()))
         s.commit()
@@ -55,7 +108,8 @@ def run_mission(detector: Detector, mission_id) -> None:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
-    detector = Detector(settings.model_dir)
+    detector = load_detector(settings.model_dir)
+    sha256 = json.loads((settings.model_dir / "manifest.json").read_text())["sha256"]
     register_model_version(settings.model_dir)
     with SessionLocal.begin() as s:
         n = s.execute(update(Mission).where(Mission.status == "running")
@@ -68,7 +122,7 @@ def main() -> None:
             time.sleep(settings.worker_poll_seconds)
             continue
         try:
-            run_mission(detector, mission_id)
+            run_mission(detector, sha256, mission_id)
         except Exception as e:  # noqa: BLE001 - a bad mission must not stop the worker
             log.exception("mission %s failed", mission_id)
             with SessionLocal.begin() as s:

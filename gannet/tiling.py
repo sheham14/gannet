@@ -23,7 +23,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from gannet.inference import Detection, decode_bgr
+from gannet.inference import Detection, Detector, decode_bgr
 
 TILE, OVERLAP = 1024, 0.2
 MERGE_IOU, MERGE_IOS = 0.5, 0.5
@@ -118,3 +118,10 @@ class TiledDetector:
                 items.append(TileDetection(idx, replace(d, box_xyxy=[x1 + x0, y1 + y0, x2 + x0, y2 + y0]),
                                            touches_seam(d.box_xyxy, x0, y0, tw, th, w, h)))
         return merge_across_tiles(items)
+
+
+def load_detector(model_dir, threads: int | None = None):
+    """The detector a model's manifest describes: tiled if it has a `tiling` entry (contracts §5)."""
+    base = Detector(model_dir, threads)
+    tiling = base.manifest.get("tiling")
+    return TiledDetector(base, tiling["tile"], tiling["overlap"]) if tiling else base
