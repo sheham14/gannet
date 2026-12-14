@@ -171,3 +171,5 @@ a { color: var(--accent); }
 .legend-note { margin: 0; }
 .legend-note .swatch { display: inline-block; vertical-align: -1px; border: 1px solid var(--line); }
 @media (prefers-reduced-motion: reduce) { .pipeline .tilebox, .pipeline .absorbed { transition: none; } }
+.pipeline .tilelabel { fill: #fff; font-weight: 700; paint-order: stroke; stroke: #000; stroke-width: 6px; opacity: 0; transition: opacity .4s; }
+.pipeline .tilelabel.shown { opacity: 1; }

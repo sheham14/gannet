@@ -62,11 +62,9 @@ export default function Pipeline({
               {/* translucent fills stack, so pixels two tiles share look darker: the overlap */}
               <rect x={x} y={y} width={tw} height={th} className={`tile ${doneIdx.has(i) ? 'done' : ''}`} />
               {i === runningIdx && <rect x={x} y={y} width={tw} height={th} className="tile running" />}
-              {!merged && (
-                <text x={x + font * 0.4} y={y + font * 1.1} className="tile-num" fontSize={font}>
-                  {i + 1}
-                </text>
-              )}
+              <text x={x + font * 0.4} y={y + font * 1.1} className="tile-num" fontSize={font}>
+                {i + 1}
+              </text>
             </g>
           ))}
           {raw.map(({ key, b, g }) => {
@@ -93,6 +91,22 @@ export default function Pipeline({
               />
             )
           })}
+          {/* before the merge, each white box names the tile that reported it: "t6" and "t7" on one boat */}
+          {merged?.members.map((members, g) =>
+            members.length > 1
+              ? members.map(([tile], j) => (
+                  <text
+                    key={`${g}-${j}`}
+                    x={merged.boxes[g][2] + pad * 2}
+                    y={merged.boxes[g][1] + j * font * 0.85}
+                    className={`tilelabel ${after ? '' : 'shown'}`}
+                    fontSize={font * 0.75}
+                  >
+                    t{tile + 1}
+                  </text>
+                ))
+              : null,
+          )}
           {merged?.boxes.map((b, g) =>
             size(g) > 1 ? (
               <text key={g} x={b[2] + pad * 2} y={b[1]} className={`absorbed ${after ? 'shown' : ''}`} fontSize={font * 0.8}>
@@ -114,8 +128,9 @@ export default function Pipeline({
             </button>
           </div>
           <p className="small muted legend-note">
-            <span className="swatch" style={{ background: MERGE_COLOUR }} /> White: the same object seen by more than
-            one tile; the merge fuses them into one box (×n). Coloured: seen by one tile only, kept as it is.
+            <span className="swatch" style={{ background: MERGE_COLOUR }} /> White: the same object reported by more
+            than one tile (t6, t7 = tile numbers); the merge fuses them into one box (×n). Coloured: one tile only, kept
+            as it is.
           </p>
         </>
       )}
