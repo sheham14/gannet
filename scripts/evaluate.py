@@ -1,6 +1,8 @@
 """Score an exported model on a split through the serving inference code (gannet.inference).
 
     uv run python scripts/evaluate.py --model-dir models/frcnn-r50-cocostock --run stock --split locked
+    uv run python scripts/evaluate.py --model-dir models/<run2-version> --run run-002-tiled --split dev --tiled
+    ... --classes swimmer,boat     # matched comparison with the stock model (same classes scored)
 
 Every image goes through the same Detector.detect() the server uses, so this also checks serving
 end to end. Detections (score >= 0.05) are scored with COCOeval. Classes the model can't predict
@@ -42,9 +44,12 @@ IOU_HIT = 0.5
 _detector: Detector | None = None
 
 
-def _init(model_dir: str, threads: int) -> None:
+def _init(model_dir: str, threads: int, tiled: bool) -> None:
     global _detector
     _detector = Detector(model_dir, threads=threads)
+    if tiled:
+        from gannet.tiling import TiledDetector
+        _detector = TiledDetector(_detector)
 
 
 def _detect(image: dict) -> tuple[int, list[dict], float]:
@@ -143,11 +148,18 @@ def main() -> None:
     p.add_argument("--threshold", type=float, default=0.5)
     p.add_argument("--workers", type=int, default=3)
     p.add_argument("--threads", type=int, default=2, help="ONNX Runtime threads per worker")
+    p.add_argument("--tiled", action="store_true", help="tile each frame and merge across tiles (gannet.tiling)")
+    p.add_argument("--classes", help="comma-separated class names to score, e.g. swimmer,boat")
+    p.add_argument("--tag", default="", help="suffix for the result file, e.g. _swimmer-boat")
     args = p.parse_args()
 
     manifest = json.loads((args.model_dir / "manifest.json").read_text())
     cmap = manifest.get("class_map_to_gannet")
     class_ids = sorted(set(cmap.values())) if cmap else list(range(len(classes.NAMES)))
+    if args.classes:
+        wanted = [classes.NAMES.index(c) for c in args.classes.split(",")]
+        assert set(wanted) <= set(class_ids), f"model can't predict all of {args.classes}"
+        class_ids = sorted(wanted)
     gt_path = COCO_DIR / f"{args.split}.json"
     with contextlib.redirect_stdout(io.StringIO()):
         gt = COCO(str(gt_path))
@@ -155,24 +167,27 @@ def main() -> None:
 
     dets, ms = {}, []
     t0 = time.time()
-    with Pool(args.workers, initializer=_init, initargs=(str(args.model_dir), args.threads)) as pool:
+    with Pool(args.workers, initializer=_init, initargs=(str(args.model_dir), args.threads, args.tiled)) as pool:
         for n, (image_id, d, t) in enumerate(pool.imap_unordered(_detect, images, chunksize=2), 1):
             dets[image_id], _ = d, ms.append(t)
             if n % 100 == 0:
                 print(f"{n}/{len(images)} images, {time.time() - t0:.0f} s", flush=True)
 
+    dets = {i: [d for d in ds if d["class_id"] in class_ids] for i, ds in dets.items()}
     results = [{"image_id": i, "category_id": classes.CLASSES[d["class_id"]]["coco_category_id"],
                 "bbox": [d["box_xyxy"][0], d["box_xyxy"][1], d["box_xyxy"][2] - d["box_xyxy"][0],
                          d["box_xyxy"][3] - d["box_xyxy"][1]], "score": d["score"]}
                for i, ds in dets.items() for d in ds]
     out_dir = ROOT / "outputs" / "eval"
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / f"{args.run}_{args.split}_detections.json").write_text(json.dumps(results))
+    (out_dir / f"{args.run}_{args.split}{args.tag}_detections.json").write_text(json.dumps(results))
 
     evaluation = {
         "run": args.run, "model_version": manifest["model_version"], "model_sha256": manifest["sha256"],
         "split": args.split, "images": len(images), "classes": [classes.NAMES[c] for c in class_ids],
-        "inference": "gannet.inference.Detector (ONNX Runtime, CPU), same as serving",
+        "inference": ("gannet.tiling.TiledDetector over " if args.tiled else "")
+                     + "gannet.inference.Detector (ONNX Runtime, CPU), same as serving",
+        "tiled": args.tiled,
         "scores": coco_scores(gt, results, class_ids),
         "operating_point": operating_point(gt, dets, class_ids, args.threshold),
         "detections": len(results),
@@ -182,7 +197,7 @@ def main() -> None:
     }
     run_dir = ROOT / "experiments" / args.run
     run_dir.mkdir(parents=True, exist_ok=True)
-    (run_dir / f"eval_{args.split}.json").write_text(json.dumps(evaluation, indent=2) + "\n")
+    (run_dir / f"eval_{args.split}{args.tag}.json").write_text(json.dumps(evaluation, indent=2) + "\n")
     write_results_md()
 
     s, op = evaluation["scores"], evaluation["operating_point"]

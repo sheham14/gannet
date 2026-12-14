@@ -5,7 +5,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 COPY serving/requirements.txt serving/requirements.txt
 RUN pip install --no-cache-dir -r serving/requirements.txt
 COPY contracts contracts
-COPY gannet/__init__.py gannet/classes.py gannet/preprocess.py gannet/inference.py gannet/
+COPY gannet/__init__.py gannet/classes.py gannet/preprocess.py gannet/inference.py gannet/tiling.py gannet/
 COPY serving serving
 ENV MODEL_DIR=/models/frcnn-r50-cocostock DEMO_DIR=/app/serving/demo GANNET_ORT_THREADS=2
 EXPOSE 8000

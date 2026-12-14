@@ -21,7 +21,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import math
 import sys
 from collections import Counter
 from datetime import datetime
@@ -35,21 +34,13 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from gannet.seadronessee import COCO_DIR, IMAGE_ROOT  # noqa: E402
+from gannet.tiling import OVERLAP, TILE, tile_origins as starts  # noqa: E402  (same rule at inference)
 
 TILE_DIR = COCO_DIR.parent / "tiles"
-TILE, OVERLAP = 1024, 0.2
 MIN_VISIBLE = 0.3
 KEEP_EMPTY, SEED = 0.25, 42
 JPEG_QUALITY = 95
 MAX_TILES_PER_FRAME = 1000  # tile id = frame id * this + tile index
-
-
-def starts(length: int) -> list[int]:
-    if length <= TILE:
-        return [0]
-    step = int(TILE * (1 - OVERLAP))
-    n = math.ceil((length - TILE) / step) + 1
-    return sorted({min(i * step, length - TILE) for i in range(n)})
 
 
 def keep_empty(frame_id: int, x0: int, y0: int) -> bool:
