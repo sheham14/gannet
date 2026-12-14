@@ -3,6 +3,7 @@
     uv run python scripts/evaluate.py --model-dir models/frcnn-r50-cocostock --run stock --split locked
     uv run python scripts/evaluate.py --model-dir models/<run2-version> --run run-002-tiled --split dev --tiled
     ... --classes swimmer,boat     # matched comparison with the stock model (same classes scored)
+    uv run python scripts/evaluate.py --backend torch --run-dir experiments/run-001-resized --split dev
 
 Every image goes through the same Detector.detect() the server uses, so this also checks serving
 end to end. Detections (score >= 0.05) are scored with COCOeval. Classes the model can't predict
@@ -47,6 +48,11 @@ _detector: Detector | None = None
 def _init(model_dir: str, threads: int, tiled: bool) -> None:
     global _detector
     _detector = Detector(model_dir, threads=threads)
+    _wrap(tiled)
+
+
+def _wrap(tiled: bool) -> None:
+    global _detector
     if tiled:
         from gannet.tiling import TiledDetector
         _detector = TiledDetector(_detector)
@@ -142,8 +148,14 @@ def write_results_md() -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("--model-dir", type=Path, required=True)
-    p.add_argument("--run", required=True, help="experiments/<run>/ gets the result")
+    p.add_argument("--backend", choices=["onnx", "torch"], default="onnx",
+                   help="onnx: exported model on CPU, as served. torch: a training run on the GPU")
+    p.add_argument("--model-dir", type=Path, help="exported model folder (onnx backend)")
+    p.add_argument("--run-dir", type=Path, help="training run folder (torch backend)")
+    p.add_argument("--checkpoint", default="model_final.pth", help="torch backend: file in <run-dir>/checkpoints/")
+    p.add_argument("--min-size", type=int, help="torch backend: override INPUT.MIN_SIZE_TEST")
+    p.add_argument("--max-size", type=int, help="torch backend: override INPUT.MAX_SIZE_TEST")
+    p.add_argument("--run", help="experiments/<run>/ gets the result (default: the run dir's name)")
     p.add_argument("--split", default="dev", choices=["dev", "locked", "seen_val", "train"])
     p.add_argument("--threshold", type=float, default=0.5)
     p.add_argument("--workers", type=int, default=3)
@@ -153,7 +165,15 @@ def main() -> None:
     p.add_argument("--tag", default="", help="suffix for the result file, e.g. _swimmer-boat")
     args = p.parse_args()
 
-    manifest = json.loads((args.model_dir / "manifest.json").read_text())
+    if args.backend == "onnx":
+        manifest = json.loads((args.model_dir / "manifest.json").read_text())
+    else:
+        run_name = args.run_dir.name
+        weights = args.run_dir / "checkpoints" / args.checkpoint
+        manifest = {"model_version": f"{run_name}/{args.checkpoint} (PyTorch)", "sha256": __import__("hashlib").sha256(
+            weights.read_bytes()).hexdigest(), "class_map_to_gannet": None}
+    args.run = args.run or (args.run_dir.name if args.run_dir else None)
+    assert args.run, "give --run"
     cmap = manifest.get("class_map_to_gannet")
     class_ids = sorted(set(cmap.values())) if cmap else list(range(len(classes.NAMES)))
     if args.classes:
@@ -167,11 +187,23 @@ def main() -> None:
 
     dets, ms = {}, []
     t0 = time.time()
-    with Pool(args.workers, initializer=_init, initargs=(str(args.model_dir), args.threads, args.tiled)) as pool:
-        for n, (image_id, d, t) in enumerate(pool.imap_unordered(_detect, images, chunksize=2), 1):
+    if args.backend == "torch":  # one process on the GPU
+        global _detector
+        from gannet.torch_detector import TorchDetector
+        _detector = TorchDetector(args.run_dir / "config.yaml", weights, manifest["model_version"],
+                                  args.min_size, args.max_size)
+        _wrap(args.tiled)
+        for n, image in enumerate(images, 1):
+            image_id, d, t = _detect(image)
             dets[image_id], _ = d, ms.append(t)
-            if n % 100 == 0:
+            if n % 200 == 0:
                 print(f"{n}/{len(images)} images, {time.time() - t0:.0f} s", flush=True)
+    else:
+        with Pool(args.workers, initializer=_init, initargs=(str(args.model_dir), args.threads, args.tiled)) as pool:
+            for n, (image_id, d, t) in enumerate(pool.imap_unordered(_detect, images, chunksize=2), 1):
+                dets[image_id], _ = d, ms.append(t)
+                if n % 100 == 0:
+                    print(f"{n}/{len(images)} images, {time.time() - t0:.0f} s", flush=True)
 
     dets = {i: [d for d in ds if d["class_id"] in class_ids] for i, ds in dets.items()}
     results = [{"image_id": i, "category_id": classes.CLASSES[d["class_id"]]["coco_category_id"],
@@ -186,13 +218,17 @@ def main() -> None:
         "run": args.run, "model_version": manifest["model_version"], "model_sha256": manifest["sha256"],
         "split": args.split, "images": len(images), "classes": [classes.NAMES[c] for c in class_ids],
         "inference": ("gannet.tiling.TiledDetector over " if args.tiled else "")
-                     + "gannet.inference.Detector (ONNX Runtime, CPU), same as serving",
+                     + ("gannet.inference.Detector (ONNX Runtime, CPU), same as serving" if args.backend == "onnx"
+                        else f"gannet.torch_detector.TorchDetector (Detectron2, GPU), test size "
+                             f"{args.min_size or 'from config'}/{args.max_size or 'from config'}"),
+        "backend": args.backend,
         "tiled": args.tiled,
         "scores": coco_scores(gt, results, class_ids),
         "operating_point": operating_point(gt, dets, class_ids, args.threshold),
         "detections": len(results),
         "latency_ms": {"p50": round(statistics.median(ms)), "p95": round(float(np.percentile(ms, 95))),
-                       "note": f"{args.workers} workers x {args.threads} threads, shared CPU; not a benchmark"},
+                       "note": "GPU, PyTorch; not the serving latency" if args.backend == "torch"
+                       else f"{args.workers} workers x {args.threads} threads, shared CPU; not a benchmark"},
         "evaluated_at": datetime.now(ZoneInfo("America/St_Johns")).isoformat(timespec="seconds"),
     }
     run_dir = ROOT / "experiments" / args.run
