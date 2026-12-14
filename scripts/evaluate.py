@@ -163,6 +163,8 @@ def main() -> None:
     p.add_argument("--tiled", action="store_true", help="tile each frame and merge across tiles (gannet.tiling)")
     p.add_argument("--classes", help="comma-separated class names to score, e.g. swimmer,boat")
     p.add_argument("--tag", default="", help="suffix for the result file, e.g. _swimmer-boat")
+    p.add_argument("--reuse", help="rescore saved detections (tag of an earlier run on the same split) "
+                                   "instead of running inference, e.g. for a --classes subset")
     args = p.parse_args()
 
     if args.backend == "onnx":
@@ -187,7 +189,23 @@ def main() -> None:
 
     dets, ms = {}, []
     t0 = time.time()
-    if args.backend == "torch":  # one process on the GPU
+    if args.reuse is not None:
+        prev = ROOT / "outputs" / "eval" / f"{args.run}_{args.split}{args.reuse}_detections.json"
+        class_by_coco = {c["coco_category_id"]: c["id"] for c in classes.CLASSES}
+        dets = {im["id"]: [] for im in images}
+        for r in json.loads(prev.read_text()):
+            x, y, w, h = r["bbox"]
+            cid = class_by_coco[r["category_id"]]
+            dets[r["image_id"]].append({"frame_id": str(r["image_id"]), "class_id": cid,
+                                        "class_name": classes.NAMES[cid], "score": r["score"],
+                                        "box_xyxy": [x, y, x + w, y + h]})
+        for ds in dets.values():
+            ds.sort(key=lambda d: d["score"], reverse=True)
+        ms = [0.0]
+        prev_eval = json.loads((ROOT / "experiments" / args.run / f"eval_{args.split}{args.reuse}.json").read_text())
+        manifest = {"model_version": prev_eval["model_version"], "sha256": prev_eval["model_sha256"]}
+        args.tiled, args.backend = prev_eval.get("tiled", False), prev_eval.get("backend", args.backend)
+    elif args.backend == "torch":  # one process on the GPU
         global _detector
         from gannet.torch_detector import TorchDetector
         _detector = TorchDetector(args.run_dir / "config.yaml", weights, manifest["model_version"],

@@ -1,0 +1,295 @@
+{
+  "run": "run-002-tiled",
+  "split": "dev",
+  "tag": "_it9000",
+  "rule": "max swimmer F2; ties within 0.005 go to the highest threshold",
+  "max_f2": 0.7558,
+  "operating_threshold": 0.4,
+  "at_operating_threshold": {
+    "threshold": 0.4,
+    "swimmer_recall": 0.7755,
+    "swimmer_precision": 0.6824,
+    "swimmer_f2": 0.7549,
+    "swimmer_false_alerts_per_100": 158.4,
+    "all_false_alerts_per_100": 207.4,
+    "recall_by_class": {
+      "swimmer": 0.7755,
+      "boat": 0.9683,
+      "jetski": 0.9638,
+      "life_saving_appliances": 0.0,
+      "buoy": 0.8486
+    }
+  },
+  "sweep": [
+    {
+      "threshold": 0.05,
+      "swimmer_recall": 0.8685,
+      "swimmer_precision": 0.2568,
+      "swimmer_f2": 0.5882,
+      "swimmer_false_alerts_per_100": 1103.0,
+      "all_false_alerts_per_100": 1357.6,
+      "recall_by_class": {
+        "swimmer": 0.8685,
+        "boat": 0.977,
+        "jetski": 0.9638,
+        "life_saving_appliances": 0.0,
+        "buoy": 0.8664
+      }
+    },
+    {
+      "threshold": 0.1,
+      "swimmer_recall": 0.8322,
+      "swimmer_precision": 0.4101,
+      "swimmer_f2": 0.6901,
+      "swimmer_false_alerts_per_100": 525.4,
+      "all_false_alerts_per_100": 675.3,
+      "recall_by_class": {
+        "swimmer": 0.8322,
+        "boat": 0.9743,
+        "jetski": 0.9638,
+        "life_saving_appliances": 0.0,
+        "buoy": 0.8664
+      }
+    },
+    {
+      "threshold": 0.15,
+      "swimmer_recall": 0.8161,
+      "swimmer_precision": 0.5118,
+      "swimmer_f2": 0.7294,
+      "swimmer_false_alerts_per_100": 341.6,
+      "all_false_alerts_per_100": 454.2,
+      "recall_by_class": {
+        "swimmer": 0.8161,
+        "boat": 0.9726,
+        "jetski": 0.9638,
+        "life_saving_appliances": 0.0,
+        "buoy": 0.8664
+      }
+    },
+    {
+      "threshold": 0.2,
+      "swimmer_recall": 0.8072,
+      "swimmer_precision": 0.5739,
+      "swimmer_f2": 0.7465,
+      "swimmer_false_alerts_per_100": 263.0,
+      "all_false_alerts_per_100": 355.1,
+      "recall_by_class": {
+        "swimmer": 0.8072,
+        "boat": 0.9704,
+        "jetski": 0.9638,
+        "life_saving_appliances": 0.0,
+        "buoy": 0.8597
+      }
+    },
+    {
+      "threshold": 0.25,
+      "swimmer_recall": 0.7966,
+      "swimmer_precision": 0.6151,
+      "swimmer_f2": 0.7522,
+      "swimmer_false_alerts_per_100": 218.7,
+      "all_false_alerts_per_100": 293.5,
+      "recall_by_class": {
+        "swimmer": 0.7966,
+        "boat": 0.9688,
+        "jetski": 0.9638,
+        "life_saving_appliances": 0.0,
+        "buoy": 0.8552
+      }
+    },
+    {
+      "threshold": 0.3,
+      "swimmer_recall": 0.7904,
+      "swimmer_precision": 0.643,
+      "swimmer_f2": 0.7557,
+      "swimmer_false_alerts_per_100": 192.6,
+      "all_false_alerts_per_100": 256.3,
+      "recall_by_class": {
+        "swimmer": 0.7904,
+        "boat": 0.9683,
+        "jetski": 0.9638,
+        "life_saving_appliances": 0.0,
+        "buoy": 0.853
+      }
+    },
+    {
+      "threshold": 0.35,
+      "swimmer_recall": 0.7829,
+      "swimmer_precision": 0.6639,
+      "swimmer_f2": 0.7558,
+      "swimmer_false_alerts_per_100": 173.9,
+      "all_false_alerts_per_100": 229.0,
+      "recall_by_class": {
+        "swimmer": 0.7829,
+        "boat": 0.9683,
+        "jetski": 0.9638,
+        "life_saving_appliances": 0.0,
+        "buoy": 0.853
+      }
+    },
+    {
+      "threshold": 0.4,
+      "swimmer_recall": 0.7755,
+      "swimmer_precision": 0.6824,
+      "swimmer_f2": 0.7549,
+      "swimmer_false_alerts_per_100": 158.4,
+      "all_false_alerts_per_100": 207.4,
+      "recall_by_class": {
+        "swimmer": 0.7755,
+        "boat": 0.9683,
+        "jetski": 0.9638,
+        "life_saving_appliances": 0.0,
+        "buoy": 0.8486
+      }
+    },
+    {
+      "threshold": 0.45,
+      "swimmer_recall": 0.7647,
+      "swimmer_precision": 0.6968,
+      "swimmer_f2": 0.7501,
+      "swimmer_false_alerts_per_100": 146.0,
+      "all_false_alerts_per_100": 189.8,
+      "recall_by_class": {
+        "swimmer": 0.7647,
+        "boat": 0.9683,
+        "jetski": 0.9638,
+        "life_saving_appliances": 0.0,
+        "buoy": 0.8463
+      }
+    },
+    {
+      "threshold": 0.5,
+      "swimmer_recall": 0.7558,
+      "swimmer_precision": 0.7119,
+      "swimmer_f2": 0.7466,
+      "swimmer_false_alerts_per_100": 134.2,
+      "all_false_alerts_per_100": 174.1,
+      "recall_by_class": {
+        "swimmer": 0.7558,
+        "boat": 0.9683,
+        "jetski": 0.9638,
+        "life_saving_appliances": 0.0,
+        "buoy": 0.8396
+      }
+    },
+    {
+      "threshold": 0.55,
+      "swimmer_recall": 0.7476,
+      "swimmer_precision": 0.7255,
+      "swimmer_f2": 0.7431,
+      "swimmer_false_alerts_per_100": 124.1,
+      "all_false_alerts_per_100": 159.6,
+      "recall_by_class": {
+        "swimmer": 0.7476,
+        "boat": 0.9683,
+        "jetski": 0.9638,
+        "life_saving_appliances": 0.0,
+        "buoy": 0.8352
+      }
+    },
+    {
+      "threshold": 0.6,
+      "swimmer_recall": 0.7397,
+      "swimmer_precision": 0.7379,
+      "swimmer_f2": 0.7393,
+      "swimmer_false_alerts_per_100": 115.3,
+      "all_false_alerts_per_100": 148.2,
+      "recall_by_class": {
+        "swimmer": 0.7397,
+        "boat": 0.9683,
+        "jetski": 0.9638,
+        "life_saving_appliances": 0.0,
+        "buoy": 0.8218
+      }
+    },
+    {
+      "threshold": 0.65,
+      "swimmer_recall": 0.7293,
+      "swimmer_precision": 0.7493,
+      "swimmer_f2": 0.7332,
+      "swimmer_false_alerts_per_100": 107.1,
+      "all_false_alerts_per_100": 136.2,
+      "recall_by_class": {
+        "swimmer": 0.7293,
+        "boat": 0.9677,
+        "jetski": 0.9638,
+        "life_saving_appliances": 0.0,
+        "buoy": 0.8107
+      }
+    },
+    {
+      "threshold": 0.7,
+      "swimmer_recall": 0.7099,
+      "swimmer_precision": 0.7618,
+      "swimmer_f2": 0.7197,
+      "swimmer_false_alerts_per_100": 97.4,
+      "all_false_alerts_per_100": 123.1,
+      "recall_by_class": {
+        "swimmer": 0.7099,
+        "boat": 0.9672,
+        "jetski": 0.9638,
+        "life_saving_appliances": 0.0,
+        "buoy": 0.7862
+      }
+    },
+    {
+      "threshold": 0.75,
+      "swimmer_recall": 0.6808,
+      "swimmer_precision": 0.7721,
+      "swimmer_f2": 0.6973,
+      "swimmer_false_alerts_per_100": 88.2,
+      "all_false_alerts_per_100": 109.5,
+      "recall_by_class": {
+        "swimmer": 0.6808,
+        "boat": 0.9672,
+        "jetski": 0.9638,
+        "life_saving_appliances": 0.0,
+        "buoy": 0.7572
+      }
+    },
+    {
+      "threshold": 0.8,
+      "swimmer_recall": 0.6363,
+      "swimmer_precision": 0.7834,
+      "swimmer_f2": 0.6611,
+      "swimmer_false_alerts_per_100": 77.2,
+      "all_false_alerts_per_100": 94.2,
+      "recall_by_class": {
+        "swimmer": 0.6363,
+        "boat": 0.9661,
+        "jetski": 0.9638,
+        "life_saving_appliances": 0.0,
+        "buoy": 0.7194
+      }
+    },
+    {
+      "threshold": 0.85,
+      "swimmer_recall": 0.5553,
+      "swimmer_precision": 0.8016,
+      "swimmer_f2": 0.5917,
+      "swimmer_false_alerts_per_100": 60.3,
+      "all_false_alerts_per_100": 72.9,
+      "recall_by_class": {
+        "swimmer": 0.5553,
+        "boat": 0.9622,
+        "jetski": 0.9638,
+        "life_saving_appliances": 0.0,
+        "buoy": 0.6548
+      }
+    },
+    {
+      "threshold": 0.9,
+      "swimmer_recall": 0.3952,
+      "swimmer_precision": 0.8207,
+      "swimmer_f2": 0.4409,
+      "swimmer_false_alerts_per_100": 37.9,
+      "all_false_alerts_per_100": 47.0,
+      "recall_by_class": {
+        "swimmer": 0.3952,
+        "boat": 0.9524,
+        "jetski": 0.9638,
+        "life_saving_appliances": 0.0,
+        "buoy": 0.539
+      }
+    }
+  ]
+}

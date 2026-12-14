@@ -4,8 +4,10 @@
 
 Reads outputs/eval/<run>_<split><tag>_detections.json (written by scripts/evaluate.py) and the split's
 ground truth. For each threshold: swimmer recall, swimmer precision, swimmer F2, and false alerts per
-100 frames (swimmer and all classes). The operating threshold is the one with the highest swimmer F2
-(recall weighted twice as much as precision: a missed person costs more than an alert to dismiss).
+100 frames (swimmer and all classes). The operating threshold maximizes swimmer F2 (recall weighted
+twice as much as precision: a missed person costs more than an alert to dismiss). Tie-break, fixed on
+dev before locked was scored: among thresholds within F2_TIE of the best F2, take the highest, since
+equal F2 with fewer alerts means less operator fatigue.
 Writes experiments/<run>/sweep_<split><tag>.json.
 """
 from __future__ import annotations
@@ -28,6 +30,7 @@ from gannet import classes  # noqa: E402
 from gannet.seadronessee import COCO_DIR  # noqa: E402
 
 THRESHOLDS = [round(0.05 * i, 2) for i in range(1, 19)]  # 0.05 ... 0.90
+F2_TIE = 0.005
 SWIMMER = classes.NAMES.index("swimmer")
 
 
@@ -66,8 +69,10 @@ def main() -> None:
                      "swimmer_false_alerts_per_100": op["false_alerts_per_100_frames"]["swimmer"],
                      "all_false_alerts_per_100": op["false_alerts_per_100_frames_all"],
                      "recall_by_class": op["recall"]})
-    best = max(rows, key=lambda r: r["swimmer_f2"])
-    out = {"run": args.run, "split": args.split, "tag": args.tag, "rule": "max swimmer F2",
+    top = max(r["swimmer_f2"] for r in rows)
+    best = max((r for r in rows if r["swimmer_f2"] >= top - F2_TIE), key=lambda r: r["threshold"])
+    out = {"run": args.run, "split": args.split, "tag": args.tag,
+           "rule": f"max swimmer F2; ties within {F2_TIE} go to the highest threshold", "max_f2": top,
            "operating_threshold": best["threshold"], "at_operating_threshold": best, "sweep": rows}
     (ROOT / "experiments" / args.run / f"sweep_{args.split}{args.tag}.json").write_text(json.dumps(out, indent=2) + "\n")
 
