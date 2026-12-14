@@ -89,3 +89,25 @@ def test_object_cut_by_a_seam_comes_back_once_and_whole():
     frame[300:340, 1010:1050] = 255  # straddles x=1024 (right edge of tile x0=0) but inside tile x0=819
     out = TiledDetector(StubDetector()).detect(frame, "f")
     assert len(out) == 1 and out[0].box_xyxy == [1010, 300, 1050, 340]
+
+
+def test_progress_events_describe_the_pipeline():
+    """The live view draws these: one tiles event, one event per tile, then the merge."""
+    import numpy as np
+
+    from gannet.inference import Detection
+    from gannet.tiling import TiledDetector
+
+    class OneBoxPerTile:
+        version = "fake"
+
+        def detect(self, crop, frame_id):
+            return [Detection(frame_id, 0, "swimmer", 0.9, [10.0, 10.0, 40.0, 40.0], self.version)]
+
+    events = []
+    dets = TiledDetector(OneBoxPerTile()).detect(np.zeros((2160, 3840, 3), np.uint8), "f", on_progress=events.append)
+    stages = [e["stage"] for e in events]
+    assert stages == ["tiles"] + ["tile"] * 15 + ["merged"]
+    assert events[0]["tiles"][0] == [0, 0, 1024, 1024] and events[0]["frame"] == [3840, 2160]
+    assert events[1]["boxes"] == [[10, 10, 40, 40, 0.9, 0]]  # tile 0 sits at the origin
+    assert events[-1]["before"] == 15 and events[-1]["after"] == len(dets)

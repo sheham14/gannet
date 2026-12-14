@@ -141,3 +141,21 @@ a { color: var(--accent); }
 .badge { font-weight: 650; padding: 6px 10px; border-radius: 8px; font-size: 14px; }
 .badge.match { background: #10331d; color: #b8f0c6; }
 .badge.differs { background: #3a2c0c; color: #ffd98a; }
+
+/* --- live pipeline view (Pipeline.tsx) --- */
+.pipeline { width: 100%; display: flex; flex-direction: column; gap: 8px; }
+.pipeline .frame { border-radius: 8px; overflow: hidden; background: #000; }
+.pipeline .tile { fill: var(--accent); fill-opacity: .06; stroke: #9fd8ff; stroke-opacity: .5; stroke-width: 1; stroke-dasharray: 6 5; vector-effect: non-scaling-stroke; }
+.pipeline .tile.done { fill-opacity: .1; stroke-dasharray: none; stroke-opacity: .8; }
+.pipeline .tile.running { fill: #ffc531; fill-opacity: .18; stroke: #ffc531; stroke-opacity: 1; stroke-width: 2.5; stroke-dasharray: none; animation: pulse 1s ease-in-out infinite alternate; }
+@keyframes pulse { from { fill-opacity: .08; } to { fill-opacity: .28; } }
+.pipeline .tile-num { fill: #fff; fill-opacity: .6; font-weight: 700; }
+.pipeline .absorbed { fill: #fff; font-weight: 700; paint-order: stroke; stroke: #000; stroke-width: 6px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; align-self: flex-start; }
+.seg button { background: none; border: 0; color: var(--muted); padding: 7px 12px; font-size: 13px; }
+.seg button.on { background: var(--accent); color: #031018; font-weight: 650; }
+.steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; color: var(--muted); }
+.steps strong { color: var(--text); }
+.steps li.now::marker { color: #ffc531; }
+.steps li.ok::marker { color: var(--ok); }
+@media (prefers-reduced-motion: reduce) { .pipeline .tile.running { animation: none; } }

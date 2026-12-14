@@ -79,6 +79,7 @@ class MissionOut(BaseModel):
     model_version: str
     mode: str
     from_cache: bool | None  # replay missions: True once the worker found precomputed detections
+    progress: list[dict] | None  # live missions with a tiled model: pipeline events (gannet.tiling.TiledDetector)
     frames_total: int
     frames_done: int
     error: str | None
@@ -90,6 +91,7 @@ class MissionOut(BaseModel):
 def mission_out(m: Mission) -> MissionOut:
     return MissionOut(id=m.id, status=m.status, sequence=m.sequence, model_version=m.model_version.version,
                       mode=m.settings.get("mode", "live"), from_cache=m.settings.get("from_cache"),
+                      progress=m.settings.get("progress"),
                       frames_total=m.frames_total, frames_done=m.frames_done, error=m.error,
                       created_at=m.created_at, started_at=m.started_at, finished_at=m.finished_at)
 

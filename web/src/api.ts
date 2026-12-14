@@ -4,6 +4,13 @@ export type MissionMode = 'replay' | 'live'
 export type ReviewStatus = 'pending' | 'confirmed' | 'dismissed'
 export type ReviewAction = 'confirm' | 'dismiss' | 'reset'
 
+// Live missions with a tiled model report each pipeline step (gannet/tiling.py TiledDetector)
+export type CompactBox = [number, number, number, number, number, number] // x1, y1, x2, y2, score, class_id
+export type ProgressEvent =
+  | { stage: 'tiles'; frame: [number, number]; tile: number; overlap: number; tiles: [number, number, number, number][] }
+  | { stage: 'tile'; idx: number; ms: number; count: number; boxes: CompactBox[] }
+  | { stage: 'merged'; before: number; after: number; boxes: CompactBox[] }
+
 export interface Mission {
   id: string
   status: MissionStatus
@@ -11,6 +18,7 @@ export interface Mission {
   model_version: string
   mode: MissionMode
   from_cache: boolean | null // replay missions: true once the worker found precomputed detections
+  progress: ProgressEvent[] | null
   frames_total: number
   frames_done: number
   error: string | null

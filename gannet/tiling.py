@@ -18,6 +18,8 @@ Boxes from the same tile are never merged; the model's own NMS already handled t
 from __future__ import annotations
 
 import math
+import time
+from collections.abc import Callable
 from dataclasses import replace
 from typing import NamedTuple
 
@@ -28,6 +30,7 @@ from gannet.inference import Detection, Detector, decode_bgr
 TILE, OVERLAP = 1024, 0.2
 MERGE_IOU, MERGE_IOS = 0.5, 0.5
 SEAM_PX = 4  # a box within this many pixels of an inner tile edge counts as cut by it
+EVENT_MIN_SCORE = 0.25  # progress events carry only boxes worth drawing; counts include everything >= 0.05
 
 
 class TileDetection(NamedTuple):
@@ -104,20 +107,38 @@ class TiledDetector:
         self.base, self.tile, self.overlap = base, tile, overlap
         self.version = base.version
 
-    def detect(self, image, frame_id: str) -> list[Detection]:
+    def detect(self, image, frame_id: str, on_progress: Callable[[dict], None] | None = None) -> list[Detection]:
+        """on_progress, if given, receives one event per pipeline step (the live view in the web app draws them):
+        {"stage": "tiles", ...} once, {"stage": "tile", ...} after each tile, {"stage": "merged", ...} at the end.
+        Boxes in events are [x1, y1, x2, y2, score, class_id] in frame pixels."""
+        emit = on_progress or (lambda event: None)
         bgr = image if isinstance(image, np.ndarray) else decode_bgr(image)
         h, w = bgr.shape[:2]
         items: list[TileDetection] = []
         origins = [(x0, y0) for y0 in tile_origins(h, self.tile, self.overlap)
                    for x0 in tile_origins(w, self.tile, self.overlap)]
+        emit({"stage": "tiles", "frame": [w, h], "tile": self.tile, "overlap": self.overlap,
+              "tiles": [[x0, y0, min(self.tile, w - x0), min(self.tile, h - y0)] for x0, y0 in origins]})
         for idx, (x0, y0) in enumerate(origins):
+            t0 = time.perf_counter()
             crop = np.ascontiguousarray(bgr[y0:y0 + self.tile, x0:x0 + self.tile])
             th, tw = crop.shape[:2]
+            found = []
             for d in self.base.detect(crop, frame_id):
                 x1, y1, x2, y2 = d.box_xyxy
-                items.append(TileDetection(idx, replace(d, box_xyxy=[x1 + x0, y1 + y0, x2 + x0, y2 + y0]),
+                found.append(TileDetection(idx, replace(d, box_xyxy=[x1 + x0, y1 + y0, x2 + x0, y2 + y0]),
                                            touches_seam(d.box_xyxy, x0, y0, tw, th, w, h)))
-        return merge_across_tiles(items)
+            items += found
+            emit({"stage": "tile", "idx": idx, "ms": round((time.perf_counter() - t0) * 1000),
+                  "count": len(found), "boxes": [_compact(t.det) for t in found if t.det.score >= EVENT_MIN_SCORE]})
+        merged = merge_across_tiles(items)
+        emit({"stage": "merged", "before": len(items), "after": len(merged),
+              "boxes": [_compact(d) for d in merged if d.score >= EVENT_MIN_SCORE]})
+        return merged
+
+
+def _compact(d: Detection) -> list:
+    return [*(round(v) for v in d.box_xyxy), round(d.score, 3), d.class_id]
 
 
 def load_detector(model_dir, threads: int | None = None):

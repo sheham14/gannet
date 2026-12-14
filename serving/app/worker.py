@@ -22,7 +22,7 @@ from pathlib import Path
 
 from sqlalchemy import select, update
 
-from gannet.tiling import load_detector
+from gannet.tiling import TiledDetector, load_detector
 
 from .config import settings
 from .db import Detection, Frame, Mission, SessionLocal, register_model_version, utcnow
@@ -74,6 +74,20 @@ def store_frame(s, mission_id, frame: Frame, dets: list[dict], inference_ms: flo
     log.info("mission %s frame %d: %d detections, inference %.0f ms", mission_id, frame.idx, len(dets), inference_ms)
 
 
+def progress_recorder(mission_id):
+    """For live missions: append each pipeline event to missions.settings["progress"] as it happens, in its own
+    transaction, so the web app can draw tiling and merging while the frame is still being processed."""
+    events: list[dict] = []
+
+    def record(event: dict) -> None:
+        events.append(event)
+        with SessionLocal.begin() as s:
+            mission = s.get(Mission, mission_id)
+            mission.settings = {**mission.settings, "progress": events}
+
+    return record
+
+
 def run_mission(detector, sha256: str, mission_id) -> None:
     with SessionLocal() as s:
         mission = s.get(Mission, mission_id)
@@ -82,8 +96,9 @@ def run_mission(detector, sha256: str, mission_id) -> None:
         replay = mission.settings.get("mode") == "replay"
         files = [Path(f.source).name for f in frames]
         cache = load_cache(mission.sequence, sha256, files) if replay else None
-        mission.settings = {**mission.settings, "from_cache": cache is not None} if replay else mission.settings
-        s.commit()
+        if replay:
+            mission.settings = {**mission.settings, "from_cache": cache is not None}
+            s.commit()
 
         if cache is not None:
             for frame, cached in zip(frames, cache["frames"]):
@@ -91,9 +106,12 @@ def run_mission(detector, sha256: str, mission_id) -> None:
                 store_frame(s, mission_id, frame, cached["detections"], cached["inference_ms"])
         else:
             computed = []
+            live = mission.settings.get("mode") == "live" and isinstance(detector, TiledDetector)
+            extra = {"on_progress": progress_recorder(mission_id)} if live else {}
             for frame in frames:
                 t0 = time.perf_counter()
-                dets = [d.to_dict() for d in detector.detect(settings.demo_dir / frame.source, frame_id=str(frame.id))]
+                dets = [d.to_dict() for d in detector.detect(settings.demo_dir / frame.source, frame_id=str(frame.id),
+                                                             **extra)]
                 ms = round((time.perf_counter() - t0) * 1000, 1)
                 store_frame(s, mission_id, frame, dets, ms)
                 computed.append({"file": Path(frame.source).name, "inference_ms": ms,

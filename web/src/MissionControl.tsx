@@ -6,12 +6,15 @@ import {
   type Mission,
   type ModelCard,
   type ModelInfo,
+  type ProgressEvent,
   type ReviewAction,
   type SweepPoint,
 } from './api'
 import { CLASS_STYLE, PRIORITY_LABEL, PRIORITY_RANK } from './classes'
+import Pipeline from './Pipeline'
 
 const POLL_MS = 1500
+const LIVE_POLL_MS = 700 // a live run reports each tile; poll fast enough to watch them land
 
 export default function MissionControl({ missionId }: { missionId: string | null }) {
   const [mission, setMission] = useState<Mission | null>(null)
@@ -396,6 +399,7 @@ function LiveCheck({
   const [state, setState] = useState<'idle' | 'running' | 'done' | 'failed'>('idle')
   const [elapsed, setElapsed] = useState(0)
   const [result, setResult] = useState<Frame | null>(null)
+  const [progress, setProgress] = useState<ProgressEvent[]>([])
 
   useEffect(() => {
     if (state !== 'running') return
@@ -408,11 +412,13 @@ function LiveCheck({
     setState('running')
     setElapsed(0)
     setResult(null)
+    setProgress([])
     try {
       const live = await api.createMission({ mode: 'live', frame: frame.idx, sequence: mission.sequence })
       for (;;) {
-        await new Promise((r) => setTimeout(r, POLL_MS))
+        await new Promise((r) => setTimeout(r, LIVE_POLL_MS))
         const m = await api.mission(live.id)
+        setProgress(m.progress ?? [])
         if (m.status === 'failed') throw new Error(m.error ?? 'live mission failed')
         if (m.status === 'completed') break
       }
@@ -455,6 +461,7 @@ function LiveCheck({
           {work} on the server's CPU… <strong>{elapsed} s</strong> <span className="muted">(usually about 19 s)</span>
         </div>
       )}
+      {state !== 'idle' && progress.length > 0 && <Pipeline frame={frame} progress={progress} threshold={threshold} />}
       {state === 'done' && result && (
         <>
           <div className={`badge ${same ? 'match' : 'differs'}`}>

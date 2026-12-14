@@ -171,3 +171,16 @@ def test_a_detection_crop_is_a_small_jpeg(client, detection_id):
 
 def test_model_card_is_served_only_when_built(client):
     assert client.get("/api/model/card").status_code == 404  # the stock model has no card
+
+
+def test_a_live_mission_records_pipeline_progress(client):
+    from serving.app import worker
+
+    from gannet.tiling import TiledDetector
+
+    detector = TiledDetector(CountingDetector())
+    m = client.post("/api/missions", json={"mode": "live", "frame": 0}).json()
+    worker.run_mission(detector, "ef" * 32, uuid.UUID(m["id"]))
+    progress = client.get(f"/api/missions/{m['id']}").json()["progress"]
+    assert progress[0]["stage"] == "tiles" and progress[-1]["stage"] == "merged"
+    assert len([e for e in progress if e["stage"] == "tile"]) == len(progress[0]["tiles"])
