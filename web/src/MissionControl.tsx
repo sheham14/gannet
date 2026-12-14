@@ -170,7 +170,13 @@ export default function MissionControl({ missionId }: { missionId: string | null
             <AlertQueue frame={current} alerts={alerts} focus={focus} onFocus={setFocus} onReview={review} />
           )}
           {current?.processed && mission.mode === 'replay' && (
-            <LiveCheck key={current.id} mission={mission} frame={current} threshold={t} />
+            <LiveCheck
+              key={current.id}
+              mission={mission}
+              frame={current}
+              threshold={t}
+              tiling={card?.model.tiling ?? null}
+            />
           )}
         </>
       )}
@@ -366,8 +372,27 @@ function AlertQueue({
   )
 }
 
-// Runs the current frame through the model now (a one-frame live mission) and compares with the replay
-function LiveCheck({ mission, frame, threshold }: { mission: Mission; frame: Frame; threshold: number }) {
+// Tile starts along one axis, the same rule as gannet/tiling.py tile_origins (the last tile ends at the edge)
+function tileStarts(length: number, tile: number, overlap: number): number {
+  if (length <= tile) return 1
+  const step = Math.floor(tile * (1 - overlap))
+  const n = Math.ceil((length - tile) / step) + 1
+  return new Set(Array.from({ length: n }, (_, i) => Math.min(i * step, length - tile))).size
+}
+
+// Runs the current frame through the model now (a one-frame live mission) and compares with the replay:
+// proof that replayed boxes are what the model really produces, and what a frame really costs
+function LiveCheck({
+  mission,
+  frame,
+  threshold,
+  tiling,
+}: {
+  mission: Mission
+  frame: Frame
+  threshold: number
+  tiling: { tile: number; overlap: number } | null
+}) {
   const [state, setState] = useState<'idle' | 'running' | 'done' | 'failed'>('idle')
   const [elapsed, setElapsed] = useState(0)
   const [result, setResult] = useState<Frame | null>(null)
@@ -381,6 +406,7 @@ function LiveCheck({ mission, frame, threshold }: { mission: Mission; frame: Fra
 
   const run = async () => {
     setState('running')
+    setElapsed(0)
     setResult(null)
     try {
       const live = await api.createMission({ mode: 'live', frame: frame.idx, sequence: mission.sequence })
@@ -397,37 +423,57 @@ function LiveCheck({ mission, frame, threshold }: { mission: Mission; frame: Fra
     }
   }
 
+  const tiles = tiling
+    ? tileStarts(frame.width, tiling.tile, tiling.overlap) * tileStarts(frame.height, tiling.tile, tiling.overlap)
+    : 1
+  const work = tiling
+    ? `Cutting the ${frame.width} × ${frame.height} frame into ${tiles} tiles of ${tiling.tile} px and running each through the model`
+    : 'Running the frame through the model'
+  const above = (ds: Detection[]) => ds.filter((d) => d.score >= threshold)
   const key = (ds: Detection[]) =>
-    ds
-      .filter((d) => d.score >= threshold)
+    above(ds)
       .map((d) => `${d.class_name}:${d.score.toFixed(3)}`)
       .sort()
       .join(',')
-  const same = result ? key(result.detections) === key(frame.detections) : false
-  const shown = result ? result.detections.filter((d) => d.score >= threshold).length : 0
+  const live = result ? above(result.detections).length : 0
+  const replayed = above(frame.detections).length
+  const same = result !== null && key(result.detections) === key(frame.detections)
+  const seconds = (result?.inference_ms ?? 0) / 1000
+  const plural = (n: number) => `${n} alert${n === 1 ? '' : 's'}`
 
   return (
     <section className="live">
       <div>
         <strong>Check it live.</strong>{' '}
         <span className="muted">
-          Run frame {frame.idx + 1} through the model on the server now, instead of the replay.
+          The boxes above are replayed from an earlier run. Run frame {frame.idx + 1} through the model on the server
+          now to check they're real and see what a frame really costs.
         </span>
       </div>
-      {state === 'running' ? (
-        <div className="small">Running on the server CPU… {elapsed} s (about 20 s for a 4K frame)</div>
-      ) : (
-        <button className="secondary" onClick={run}>
-          Run live on this frame
-        </button>
-      )}
-      {state === 'done' && result && (
+      {state === 'running' && (
         <div className="small">
-          Live: <strong>{((result.inference_ms ?? 0) / 1000).toFixed(1)} s</strong> on the server CPU, {shown} alert
-          {shown === 1 ? '' : 's'} · {same ? 'identical to the replay' : 'differs from the replay'}
+          {work} on the server's CPU… <strong>{elapsed} s</strong> <span className="muted">(usually about 19 s)</span>
         </div>
       )}
+      {state === 'done' && result && (
+        <>
+          <div className={`badge ${same ? 'match' : 'differs'}`}>
+            {same
+              ? `✓ Live run matches the replay: same ${plural(live)}`
+              : `⚠ Live run differs from the replay: ${plural(live)} live vs ${plural(replayed)} replayed`}
+          </div>
+          <div className="small muted">
+            {seconds.toFixed(1)} s on the server's CPU
+            {tiling && ` · ${tiles} tiles × about ${(seconds / tiles).toFixed(1)} s each`} · no GPU
+          </div>
+        </>
+      )}
       {state === 'failed' && <div className="error">The live run failed; the queue may be busy. Try again.</div>}
+      {state !== 'running' && (
+        <button className="secondary" onClick={run}>
+          {state === 'idle' ? 'Run live on this frame' : 'Run again'}
+        </button>
+      )}
     </section>
   )
 }
