@@ -4,13 +4,15 @@
 """
 from __future__ import annotations
 
+import io
 import json
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime
+from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response
 from fastapi.responses import FileResponse
 from PIL import Image
 from pydantic import BaseModel
@@ -20,7 +22,10 @@ from sqlalchemy.orm import selectinload
 from gannet import classes
 
 from .config import settings
-from .db import Detection, Frame, Mission, ReviewEvent, SessionLocal, register_model_version, utcnow
+from .db import Detection, Frame, Mission, ModelVersion, ReviewEvent, SessionLocal, register_model_version, utcnow
+
+MODEL_CARDS = Path(__file__).resolve().parent.parent / "model_cards"  # built by scripts/build_model_card.py
+CROP_SIZE = 256  # px; a crop covers 3x the box (at least 96 px of the frame), scaled to this
 
 state: dict = {}
 
@@ -136,6 +141,42 @@ def create_mission(body: MissionCreate) -> MissionOut:
         return mission_out(mission)
 
 
+@app.get("/api/model/card")
+def model_card() -> dict:
+    """The served model's evaluation summary for Model Intelligence (results, sweep, errors, latency)."""
+    path = MODEL_CARDS / f"{state['manifest']['model_version']}.json"
+    if not path.is_file():
+        raise HTTPException(404, "no model card for this model; run scripts/build_model_card.py")
+    return json.loads(path.read_text())
+
+
+class MissionSummary(MissionOut):
+    alerts: int     # detections at or above the mission model's operating threshold
+    confirmed: int
+    dismissed: int
+
+
+@app.get("/api/missions")
+def list_missions(limit: int = 50) -> list[MissionSummary]:
+    """Past missions, newest first, with alert and review counts (Mission History)."""
+    threshold = func.coalesce(ModelVersion.manifest["operating_threshold"].as_float(), 0.5)
+    counts = (select(Frame.mission_id,
+                     func.count(Detection.id).filter(Detection.score >= threshold).label("alerts"),
+                     func.count(Detection.id).filter(Detection.review_status == "confirmed").label("confirmed"),
+                     func.count(Detection.id).filter(Detection.review_status == "dismissed").label("dismissed"))
+              .join(Detection, Detection.frame_id == Frame.id)
+              .join(Mission, Mission.id == Frame.mission_id)
+              .join(ModelVersion, ModelVersion.id == Mission.model_version_id)
+              .group_by(Frame.mission_id).subquery())
+    with SessionLocal() as s:
+        rows = s.execute(select(Mission, counts.c.alerts, counts.c.confirmed, counts.c.dismissed)
+                         .outerjoin(counts, counts.c.mission_id == Mission.id)
+                         .options(selectinload(Mission.model_version))
+                         .order_by(Mission.created_at.desc()).limit(min(limit, 200))).all()
+        return [MissionSummary(**mission_out(m).model_dump(), alerts=a or 0, confirmed=c or 0, dismissed=d or 0)
+                for m, a, c, d in rows]
+
+
 def get_mission(s, mission_id: uuid.UUID) -> Mission:
     mission = s.get(Mission, mission_id, options=[selectinload(Mission.model_version)])
     if mission is None:
@@ -228,3 +269,25 @@ def mission_events(mission_id: uuid.UUID) -> list[ReviewEventOut]:
         return [ReviewEventOut(id=e.id, detection_id=d.id, frame_idx=f.idx, class_name=d.class_name, score=d.score,
                                action=e.action, previous_status=e.previous_status, new_status=e.new_status,
                                created_at=e.created_at) for e, d, f in rows]
+
+
+@app.get("/api/detections/{detection_id}/crop")
+def detection_crop(detection_id: int) -> Response:
+    """A full-resolution crop around one detection: a 30 px swimmer is invisible on a phone-sized 4K frame."""
+    with SessionLocal() as s:
+        det = s.get(Detection, detection_id)
+        if det is None:
+            raise HTTPException(404, "detection not found")
+        frame = det.frame
+        path = (settings.demo_dir / frame.source).resolve()
+        box = (det.x1, det.y1, det.x2, det.y2)
+    if settings.demo_dir.resolve() not in path.parents or not path.is_file():
+        raise HTTPException(404, "image not found")
+    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    half = max(48.0, 1.5 * max(box[2] - box[0], box[3] - box[1]))
+    with Image.open(path) as im:
+        crop = im.crop((round(cx - half), round(cy - half), round(cx + half), round(cy + half))).convert("RGB")
+    crop = crop.resize((CROP_SIZE, CROP_SIZE), Image.Resampling.LANCZOS)  # square; outside the frame is black
+    buf = io.BytesIO()
+    crop.save(buf, "JPEG", quality=88)
+    return Response(buf.getvalue(), media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})

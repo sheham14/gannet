@@ -18,16 +18,18 @@
     "measured_at": "2026-12-14"
   },
   "latency_p50_ms": {
-    "value": null,
-    "model_version": null,
-    "evidence": null,
-    "measured_at": null
+    "value": 18715,
+    "model_version": "frcnn-r50-tiled-20261213",
+    "evidence": "scripts/smoke_test.sh on the Azure server, 12 frames of DJI_0001_d3 (outputs/deploy-v0.2.log)",
+    "measured_at": "2026-12-14",
+    "host": "Azure D4ds_v6 (4 vCPU), ONNX Runtime CPU, 4 threads, 15 tiles per 3840x2160 frame"
   },
   "latency_p95_ms": {
-    "value": null,
-    "model_version": null,
-    "evidence": null,
-    "measured_at": null
+    "value": 18805,
+    "model_version": "frcnn-r50-tiled-20261213",
+    "evidence": "scripts/smoke_test.sh on the Azure server, 12 frames of DJI_0001_d3 (outputs/deploy-v0.2.log)",
+    "measured_at": "2026-12-14",
+    "host": "Azure D4ds_v6 (4 vCPU), ONNX Runtime CPU, 4 threads, 15 tiles per 3840x2160 frame"
   },
   "onnx_parity": {
     "value": "pass, run 2 on 1024 px tiles (195/195 matched, max box diff 0.0001 px)",

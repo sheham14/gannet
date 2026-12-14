@@ -1,0 +1,14 @@
+{
+  "sample": "25 missed swimmers and 25 false swimmer alerts, seed 13, at threshold 0.40 and IoU 0.5 (scripts/error_analysis.py)",
+  "sorted_by": "From the context crops; checked by Sheham on 2026-12-14",
+  "note": "Indicative only: 18 of 25 has a 95% interval of roughly 52-86%",
+  "categories": [
+    {"name": "Right swimmer, box disagrees with the label", "misses": [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 13, 14, 16, 17, 20, 22, 24, 25], "false_alerts": [1, 2, 3, 5, 6, 8, 9, 11, 12, 13, 15, 16, 20, 22, 25]},
+    {"name": "Whole frame of labels shifted (dataset error)", "misses": [10, 18, 23], "false_alerts": [7, 18]},
+    {"name": "Two swimmers in one box, or crowded group", "misses": [12, 19, 21], "false_alerts": [4, 14, 17, 21, 23]},
+    {"name": "Duplicate box on a swimmer already found", "misses": [], "false_alerts": [24]},
+    {"name": "Another class called swimmer", "misses": [], "false_alerts": [10, 19]},
+    {"name": "Glare, waves or wake (pure background)", "misses": [], "false_alerts": []},
+    {"name": "Swimmer genuinely not detected", "misses": [15], "false_alerts": []}
+  ]
+}

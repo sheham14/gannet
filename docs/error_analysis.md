@@ -8,15 +8,15 @@ At the standard rule (a hit is IoU >= 0.5 with an unmatched label), the model fi
 
 A fixed-seed sample of 25 missed swimmers and 25 false swimmer alerts, sorted by hand from context crops (`outputs/errors/run-002-tiled_locked/sheet_*.jpg`; the numbers in the crops match `sample.json`). Indicative only: with 25 items, 18 of 25 has a 95% interval of roughly 52–86%.
 
-| Category | Misses (of 25) | False alerts (of 25) | What it looks like |
-|---|---|---|---|
-| Right swimmer, box disagrees with the label | 18 | 15 | Model boxes the person; the label is larger (splash, body under water), smaller, or a few pixels off. IoU lands between 0.1 and 0.5, so one detection counts as a miss *and* a false alert |
-| Whole frame of labels shifted (dataset error) | 3 | 2 | Every label in the frame sits about 50 px from its person; the model is on the people |
-| Two swimmers in one box, or crowded group | 3 | 5 | Close pairs (often one holding a ring) get one box covering both |
-| Duplicate box on a swimmer already found | 0 | 1 | |
-| Another class called swimmer | 0 | 2 | A red buoy; a distant sailboat |
-| Glare, waves or wake (pure background) | 0 | 0 | |
-| Swimmer genuinely not detected | 1 | 0 | Faint swimmer, legs only, scored under 0.40 |
+| Category | Misses (of 25) | False alerts (of 25) | What it looks like | Crops (miss / false alert) |
+|---|---|---|---|---|
+| Right swimmer, box disagrees with the label | 18 | 15 | Model boxes the person; the label is larger (splash, body under water), smaller, or a few pixels off. IoU lands between 0.1 and 0.5, so one detection counts as a miss *and* a false alert | #1, #2, #3, #4, #5, #6, #7, #8, #9, #11, #13, #14, #16, #17, #20, #22, #24, #25 / #1, #2, #3, #5, #6, #8, #9, #11, #12, #13, #15, #16, #20, #22, #25 |
+| Whole frame of labels shifted (dataset error) | 3 | 2 | Every label in the frame sits about 50 px from its person; the model is on the people | #10, #18, #23 / #7, #18 |
+| Two swimmers in one box, or crowded group | 3 | 5 | Close pairs (often one holding a ring) get one box covering both | #12, #19, #21 / #4, #14, #17, #21, #23 |
+| Duplicate box on a swimmer already found | 0 | 1 | | – / #24 |
+| Another class called swimmer | 0 | 2 | A red buoy; a distant sailboat | – / #10, #19 |
+| Glare, waves or wake (pure background) | 0 | 0 | | – / – |
+| Swimmer genuinely not detected | 1 | 0 | Faint swimmer, legs only, scored under 0.40 | #15 / – |
 
 Automatic tags over **all** errors agree: 1,020 of 1,341 misses and 1,055 of 2,129 false alerts have a swimmer box or label nearby at IoU 0.1 to 0.5; 552 misses have a box at IoU >= 0.5 that scored under 0.40; only 215 misses have no box near them at all, and 265 false alerts have nothing near them.
 

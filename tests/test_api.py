@@ -149,3 +149,25 @@ def test_replay_runs_live_once_then_replays_the_cache(client):
 
     worker.run_mission(detector, "cd" * 32, uuid.UUID(client.post("/api/missions", json={}).json()["id"]))
     assert detector.calls == 2 * first["frames_total"]  # a different model never reuses the cache
+
+
+def test_mission_list_counts_alerts_and_reviews(client, detection_id):
+    mission_id, det_id = detection_id
+    client.post(f"/api/detections/{det_id}/review", json={"action": "dismiss"})
+    listed = {m["id"]: m for m in client.get("/api/missions").json()}
+    m = listed[mission_id]
+    assert (m["alerts"], m["confirmed"], m["dismissed"]) == (1, 0, 1)  # score 0.91 >= the stock default 0.5
+
+
+def test_a_detection_crop_is_a_small_jpeg(client, detection_id):
+    _, det_id = detection_id
+    r = client.get(f"/api/detections/{det_id}/crop")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
+    from PIL import Image
+    import io
+    assert Image.open(io.BytesIO(r.content)).size == (256, 256)
+    assert client.get("/api/detections/999999999/crop").status_code == 404
+
+
+def test_model_card_is_served_only_when_built(client):
+    assert client.get("/api/model/card").status_code == 404  # the stock model has no card

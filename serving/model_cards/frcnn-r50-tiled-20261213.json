@@ -1,0 +1,533 @@
+{
+  "model": {
+    "model_version": "frcnn-r50-tiled-20261213",
+    "sha256": "1cf2e8b2daa5cadc862cc346c3310b348dc877a1b31099a4f44b7e8e8630a4c7",
+    "operating_threshold": 0.4,
+    "tiling": {
+      "tile": 1024,
+      "overlap": 0.2
+    },
+    "min_score": 0.05,
+    "input": "1024 x 1024",
+    "training": {
+      "run_id": "run-002-tiled",
+      "config": "experiments/run-002-tiled/config.yaml",
+      "weights": "experiments/run-002-tiled/checkpoints/model_0008999.pth",
+      "weights_sha256": "2944ce5f6c0029de1c7e3a93753f66e3de2c78a80c3ee5a68191c1dbfcb8879a",
+      "git_commit": "6cb020b",
+      "dataset": "SeaDronesSee ODv2 (Hugging Face dronefreak/SeaDronesSee)",
+      "split_files": [
+        "splits/train.txt",
+        "splits/dev.txt"
+      ]
+    },
+    "opset": 17
+  },
+  "latency": {
+    "server_p50_ms": 18715,
+    "server_p95_ms": 18805,
+    "host": "Azure D4ds_v6 (4 vCPU), ONNX Runtime CPU, 4 threads, 15 tiles per 3840x2160 frame",
+    "per_tile_cpu_ms": {
+      "pytorch": 3540.0,
+      "onnxruntime": 2219.7
+    }
+  },
+  "parity": {
+    "detections_compared": 195,
+    "matched": 195,
+    "max_box_diff_px": 0.0001220703125,
+    "pass": true
+  },
+  "results": {
+    "split": "locked (1,222 frames from held-out flights), swimmer and boat only, each model at its threshold",
+    "rows": [
+      {
+        "name": "Stock COCO",
+        "model": "frcnn-r50-cocostock",
+        "ap50": 48.45,
+        "swimmer_ap50": 17.75,
+        "boat_ap50": 79.16,
+        "swimmer_recall": 0.188,
+        "false_swimmer_alerts_per_100": 141.5,
+        "threshold": 0.5
+      },
+      {
+        "name": "Run 1, resized",
+        "model": "run-001-resized/model_final.pth (PyTorch)",
+        "ap50": 79.03,
+        "swimmer_ap50": 64.43,
+        "boat_ap50": 93.63,
+        "swimmer_recall": 0.7342,
+        "false_swimmer_alerts_per_100": 151.2,
+        "threshold": 0.4
+      },
+      {
+        "name": "Run 2, tiled",
+        "model": "run-002-tiled/model_0008999.pth (PyTorch)",
+        "ap50": 83.37,
+        "swimmer_ap50": 74.82,
+        "boat_ap50": 91.93,
+        "swimmer_recall": 0.8006,
+        "false_swimmer_alerts_per_100": 174.2,
+        "threshold": 0.4
+      }
+    ]
+  },
+  "dev_sweep": {
+    "rule": "max swimmer F2; ties within 0.005 go to the highest threshold",
+    "operating_threshold": 0.4,
+    "points": [
+      {
+        "threshold": 0.05,
+        "recall": 0.8685,
+        "precision": 0.2568,
+        "false_alerts_per_100": 1103.0
+      },
+      {
+        "threshold": 0.1,
+        "recall": 0.8322,
+        "precision": 0.4101,
+        "false_alerts_per_100": 525.4
+      },
+      {
+        "threshold": 0.15,
+        "recall": 0.8161,
+        "precision": 0.5118,
+        "false_alerts_per_100": 341.6
+      },
+      {
+        "threshold": 0.2,
+        "recall": 0.8072,
+        "precision": 0.5739,
+        "false_alerts_per_100": 263.0
+      },
+      {
+        "threshold": 0.25,
+        "recall": 0.7966,
+        "precision": 0.6151,
+        "false_alerts_per_100": 218.7
+      },
+      {
+        "threshold": 0.3,
+        "recall": 0.7904,
+        "precision": 0.643,
+        "false_alerts_per_100": 192.6
+      },
+      {
+        "threshold": 0.35,
+        "recall": 0.7829,
+        "precision": 0.6639,
+        "false_alerts_per_100": 173.9
+      },
+      {
+        "threshold": 0.4,
+        "recall": 0.7755,
+        "precision": 0.6824,
+        "false_alerts_per_100": 158.4
+      },
+      {
+        "threshold": 0.45,
+        "recall": 0.7647,
+        "precision": 0.6968,
+        "false_alerts_per_100": 146.0
+      },
+      {
+        "threshold": 0.5,
+        "recall": 0.7558,
+        "precision": 0.7119,
+        "false_alerts_per_100": 134.2
+      },
+      {
+        "threshold": 0.55,
+        "recall": 0.7476,
+        "precision": 0.7255,
+        "false_alerts_per_100": 124.1
+      },
+      {
+        "threshold": 0.6,
+        "recall": 0.7397,
+        "precision": 0.7379,
+        "false_alerts_per_100": 115.3
+      },
+      {
+        "threshold": 0.65,
+        "recall": 0.7293,
+        "precision": 0.7493,
+        "false_alerts_per_100": 107.1
+      },
+      {
+        "threshold": 0.7,
+        "recall": 0.7099,
+        "precision": 0.7618,
+        "false_alerts_per_100": 97.4
+      },
+      {
+        "threshold": 0.75,
+        "recall": 0.6808,
+        "precision": 0.7721,
+        "false_alerts_per_100": 88.2
+      },
+      {
+        "threshold": 0.8,
+        "recall": 0.6363,
+        "precision": 0.7834,
+        "false_alerts_per_100": 77.2
+      },
+      {
+        "threshold": 0.85,
+        "recall": 0.5553,
+        "precision": 0.8016,
+        "false_alerts_per_100": 60.3
+      },
+      {
+        "threshold": 0.9,
+        "recall": 0.3952,
+        "precision": 0.8207,
+        "false_alerts_per_100": 37.9
+      }
+    ],
+    "recall_by_class": {
+      "swimmer": 0.7755,
+      "boat": 0.9683,
+      "jetski": 0.9638,
+      "life_saving_appliances": 0.0,
+      "buoy": 0.8486
+    }
+  },
+  "beyond_iou": {
+    "note": "computed after locked was scored; not used for any choice",
+    "runs": {
+      "Stock COCO": {
+        "iou_curve": {
+          "0.1": {
+            "all_frames": {
+              "recall": 0.257,
+              "false_alerts_per_100_frames": 103.6
+            },
+            "without_shifted": {
+              "recall": 0.261,
+              "false_alerts_per_100_frames": 99.8
+            }
+          },
+          "0.2": {
+            "all_frames": {
+              "recall": 0.253,
+              "false_alerts_per_100_frames": 105.7
+            },
+            "without_shifted": {
+              "recall": 0.258,
+              "false_alerts_per_100_frames": 101.6
+            }
+          },
+          "0.3": {
+            "all_frames": {
+              "recall": 0.243,
+              "false_alerts_per_100_frames": 111.0
+            },
+            "without_shifted": {
+              "recall": 0.249,
+              "false_alerts_per_100_frames": 106.6
+            }
+          },
+          "0.4": {
+            "all_frames": {
+              "recall": 0.221,
+              "false_alerts_per_100_frames": 123.2
+            },
+            "without_shifted": {
+              "recall": 0.226,
+              "false_alerts_per_100_frames": 118.9
+            }
+          },
+          "0.5": {
+            "all_frames": {
+              "recall": 0.188,
+              "false_alerts_per_100_frames": 141.5
+            },
+            "without_shifted": {
+              "recall": 0.192,
+              "false_alerts_per_100_frames": 137.5
+            }
+          }
+        },
+        "equal_false_alerts": {
+          "50": {
+            "recall": 0.069,
+            "threshold": 0.82
+          },
+          "100": {
+            "recall": 0.139,
+            "threshold": 0.63
+          },
+          "150": {
+            "recall": 0.195,
+            "threshold": 0.48
+          }
+        }
+      },
+      "Run 1, resized": {
+        "iou_curve": {
+          "0.1": {
+            "all_frames": {
+              "recall": 0.924,
+              "false_alerts_per_100_frames": 47.0
+            },
+            "without_shifted": {
+              "recall": 0.941,
+              "false_alerts_per_100_frames": 37.3
+            }
+          },
+          "0.2": {
+            "all_frames": {
+              "recall": 0.91,
+              "false_alerts_per_100_frames": 54.7
+            },
+            "without_shifted": {
+              "recall": 0.928,
+              "false_alerts_per_100_frames": 44.0
+            }
+          },
+          "0.3": {
+            "all_frames": {
+              "recall": 0.883,
+              "false_alerts_per_100_frames": 69.6
+            },
+            "without_shifted": {
+              "recall": 0.901,
+              "false_alerts_per_100_frames": 58.8
+            }
+          },
+          "0.4": {
+            "all_frames": {
+              "recall": 0.832,
+              "false_alerts_per_100_frames": 97.5
+            },
+            "without_shifted": {
+              "recall": 0.85,
+              "false_alerts_per_100_frames": 86.8
+            }
+          },
+          "0.5": {
+            "all_frames": {
+              "recall": 0.734,
+              "false_alerts_per_100_frames": 151.2
+            },
+            "without_shifted": {
+              "recall": 0.751,
+              "false_alerts_per_100_frames": 141.2
+            }
+          }
+        },
+        "equal_false_alerts": {
+          "50": {
+            "recall": 0.434,
+            "threshold": 0.95
+          },
+          "100": {
+            "recall": 0.661,
+            "threshold": 0.84
+          },
+          "150": {
+            "recall": 0.734,
+            "threshold": 0.41
+          }
+        }
+      },
+      "Run 2, tiled": {
+        "iou_curve": {
+          "0.1": {
+            "all_frames": {
+              "recall": 0.949,
+              "false_alerts_per_100_frames": 92.8
+            },
+            "without_shifted": {
+              "recall": 0.964,
+              "false_alerts_per_100_frames": 83.6
+            }
+          },
+          "0.2": {
+            "all_frames": {
+              "recall": 0.936,
+              "false_alerts_per_100_frames": 99.5
+            },
+            "without_shifted": {
+              "recall": 0.955,
+              "false_alerts_per_100_frames": 88.7
+            }
+          },
+          "0.3": {
+            "all_frames": {
+              "recall": 0.913,
+              "false_alerts_per_100_frames": 112.2
+            },
+            "without_shifted": {
+              "recall": 0.933,
+              "false_alerts_per_100_frames": 100.7
+            }
+          },
+          "0.4": {
+            "all_frames": {
+              "recall": 0.875,
+              "false_alerts_per_100_frames": 133.5
+            },
+            "without_shifted": {
+              "recall": 0.894,
+              "false_alerts_per_100_frames": 122.0
+            }
+          },
+          "0.5": {
+            "all_frames": {
+              "recall": 0.801,
+              "false_alerts_per_100_frames": 174.2
+            },
+            "without_shifted": {
+              "recall": 0.818,
+              "false_alerts_per_100_frames": 163.3
+            }
+          }
+        },
+        "equal_false_alerts": {
+          "50": {
+            "recall": 0.533,
+            "threshold": 0.91
+          },
+          "100": {
+            "recall": 0.732,
+            "threshold": 0.78
+          },
+          "150": {
+            "recall": 0.793,
+            "threshold": 0.49
+          }
+        }
+      }
+    }
+  },
+  "errors": {
+    "swimmers": 6724,
+    "misses": 1341,
+    "false_alerts": 2129,
+    "shifted_frames": {
+      "count": 19,
+      "swimmer_labels": 146,
+      "recall_without": 0.818,
+      "false_alerts_per_100_frames_without": 163.3
+    },
+    "recall_by_size": {
+      "< 16 px": {
+        "swimmers": 110,
+        "found": 79,
+        "recall": 0.718
+      },
+      "16\u201332 px": {
+        "swimmers": 2656,
+        "found": 2196,
+        "recall": 0.827
+      },
+      "32\u201396 px": {
+        "swimmers": 3730,
+        "found": 2922,
+        "recall": 0.783
+      },
+      "> 96 px": {
+        "swimmers": 228,
+        "found": 186,
+        "recall": 0.816
+      }
+    },
+    "recall_by_altitude": {
+      "< 20 m": {
+        "swimmers": 1792,
+        "found": 1345,
+        "recall": 0.751
+      },
+      "20\u201335 m": {
+        "swimmers": 1998,
+        "found": 1716,
+        "recall": 0.859
+      },
+      "35\u201350 m": {
+        "swimmers": 1922,
+        "found": 1593,
+        "recall": 0.829
+      },
+      ">= 50 m": {
+        "swimmers": 392,
+        "found": 204,
+        "recall": 0.52
+      },
+      "unknown": {
+        "swimmers": 620,
+        "found": 525,
+        "recall": 0.847
+      }
+    },
+    "sample": {
+      "note": "Indicative only: 18 of 25 has a 95% interval of roughly 52-86%",
+      "categories": [
+        {
+          "name": "Right swimmer, box disagrees with the label",
+          "misses": 18,
+          "false_alerts": 15
+        },
+        {
+          "name": "Whole frame of labels shifted (dataset error)",
+          "misses": 3,
+          "false_alerts": 2
+        },
+        {
+          "name": "Two swimmers in one box, or crowded group",
+          "misses": 3,
+          "false_alerts": 5
+        },
+        {
+          "name": "Duplicate box on a swimmer already found",
+          "misses": 0,
+          "false_alerts": 1
+        },
+        {
+          "name": "Another class called swimmer",
+          "misses": 0,
+          "false_alerts": 2
+        },
+        {
+          "name": "Glare, waves or wake (pure background)",
+          "misses": 0,
+          "false_alerts": 0
+        },
+        {
+          "name": "Swimmer genuinely not detected",
+          "misses": 1,
+          "false_alerts": 0
+        }
+      ]
+    }
+  },
+  "gallery": [
+    {
+      "src": "/gallery/shifted-labels.jpg",
+      "caption": "Every label (green) in this frame sits about 55 px below its swimmer; the model (red) is on the people"
+    },
+    {
+      "src": "/gallery/box-extent.jpg",
+      "caption": "Right swimmer, but the label is twice as wide: IoU 0.44 counts as a miss and a false alert"
+    },
+    {
+      "src": "/gallery/two-in-one.jpg",
+      "caption": "Two swimmers close together get one box"
+    },
+    {
+      "src": "/gallery/buoy.jpg",
+      "caption": "A red buoy called a swimmer"
+    },
+    {
+      "src": "/gallery/sailboat.jpg",
+      "caption": "A distant sailboat called a swimmer"
+    },
+    {
+      "src": "/gallery/true-miss.jpg",
+      "caption": "The one genuine miss in the sample: a faint swimmer, legs only"
+    }
+  ],
+  "built_at": "2026-12-14T12:21:00-03:30"
+}
