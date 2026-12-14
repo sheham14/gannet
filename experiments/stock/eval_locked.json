@@ -1,0 +1,66 @@
+{
+  "run": "stock",
+  "model_version": "frcnn-r50-cocostock",
+  "model_sha256": "2c1aa01b4ae821d52b382ed02a4c7d59d38cd733ade70732cd6bda37efa68317",
+  "split": "locked",
+  "images": 1222,
+  "classes": [
+    "swimmer",
+    "boat"
+  ],
+  "inference": "gannet.inference.Detector (ONNX Runtime, CPU), same as serving",
+  "scores": {
+    "AP": 23.58,
+    "AP50": 48.45,
+    "AP75": 20.73,
+    "AP_small": 6.23,
+    "AP_medium": 14.44,
+    "AP_large": 29.26,
+    "AP-swimmer": 5.04,
+    "AP50-swimmer": 17.75,
+    "AP-boat": 42.12,
+    "AP50-boat": 79.16,
+    "cocoeval_summary": [
+      "Loading and preparing results...",
+      "DONE (t=0.03s)",
+      "creating index...",
+      "index created!",
+      "Running per image evaluation...",
+      "Evaluate annotation type *bbox*",
+      "DONE (t=2.48s).",
+      "Accumulating evaluation results...",
+      "DONE (t=0.49s).",
+      " Average Precision  (AP) @[ IoU=0.50:0.95 | area=   all | maxDets=100 ] = 0.236",
+      " Average Precision  (AP) @[ IoU=0.50      | area=   all | maxDets=100 ] = 0.485",
+      " Average Precision  (AP) @[ IoU=0.75      | area=   all | maxDets=100 ] = 0.207",
+      " Average Precision  (AP) @[ IoU=0.50:0.95 | area= small | maxDets=100 ] = 0.062",
+      " Average Precision  (AP) @[ IoU=0.50:0.95 | area=medium | maxDets=100 ] = 0.144",
+      " Average Precision  (AP) @[ IoU=0.50:0.95 | area= large | maxDets=100 ] = 0.293",
+      " Average Recall     (AR) @[ IoU=0.50:0.95 | area=   all | maxDets=  1 ] = 0.146",
+      " Average Recall     (AR) @[ IoU=0.50:0.95 | area=   all | maxDets= 10 ] = 0.332",
+      " Average Recall     (AR) @[ IoU=0.50:0.95 | area=   all | maxDets=100 ] = 0.343",
+      " Average Recall     (AR) @[ IoU=0.50:0.95 | area= small | maxDets=100 ] = 0.308",
+      " Average Recall     (AR) @[ IoU=0.50:0.95 | area=medium | maxDets=100 ] = 0.253",
+      " Average Recall     (AR) @[ IoU=0.50:0.95 | area= large | maxDets=100 ] = 0.464"
+    ]
+  },
+  "operating_point": {
+    "threshold": 0.5,
+    "recall": {
+      "swimmer": 0.188,
+      "boat": 0.7388
+    },
+    "false_alerts_per_100_frames": {
+      "swimmer": 141.5,
+      "boat": 21.8
+    },
+    "false_alerts_per_100_frames_all": 163.3
+  },
+  "detections": 15990,
+  "latency_ms": {
+    "p50": 5107,
+    "p95": 6198,
+    "note": "3 workers x 2 threads, shared CPU; not a benchmark"
+  },
+  "evaluated_at": "2026-12-13T21:02:40-03:30"
+}
