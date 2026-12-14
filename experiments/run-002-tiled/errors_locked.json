@@ -1,0 +1,131 @@
+{
+  "run": "run-002-tiled",
+  "split": "locked",
+  "threshold": 0.4,
+  "swimmers": 6724,
+  "found": 5383,
+  "misses": 1341,
+  "false_alerts": 2129,
+  "miss_tags": {
+    "loc": 1020,
+    "low_score": 552,
+    "unseen": 215,
+    "other_class": 73
+  },
+  "false_alert_tags": {
+    "loc": 1055,
+    "dup": 589,
+    "background": 265,
+    "seam": 265,
+    "other_class": 192
+  },
+  "recall_by_size": {
+    "< 16 px": {
+      "swimmers": 110,
+      "found": 79,
+      "recall": 0.718
+    },
+    "16\u201332 px": {
+      "swimmers": 2656,
+      "found": 2196,
+      "recall": 0.827
+    },
+    "32\u201396 px": {
+      "swimmers": 3730,
+      "found": 2922,
+      "recall": 0.783
+    },
+    "> 96 px": {
+      "swimmers": 228,
+      "found": 186,
+      "recall": 0.816
+    }
+  },
+  "recall_by_altitude": {
+    "< 20 m": {
+      "swimmers": 1792,
+      "found": 1345,
+      "recall": 0.751
+    },
+    "20\u201335 m": {
+      "swimmers": 1998,
+      "found": 1716,
+      "recall": 0.859
+    },
+    "35\u201350 m": {
+      "swimmers": 1922,
+      "found": 1593,
+      "recall": 0.829
+    },
+    ">= 50 m": {
+      "swimmers": 392,
+      "found": 204,
+      "recall": 0.52
+    },
+    "unknown": {
+      "swimmers": 620,
+      "found": 525,
+      "recall": 0.847
+    }
+  },
+  "false_alerts_per_100_frames": 174.2,
+  "loose_match": {
+    "iou": 0.3,
+    "recall": 0.913,
+    "false_alerts_per_100_frames": 112.2,
+    "recall_by_altitude": {
+      "< 20 m": {
+        "swimmers": 1792,
+        "found": 1560,
+        "recall": 0.871
+      },
+      "20\u201335 m": {
+        "swimmers": 1998,
+        "found": 1876,
+        "recall": 0.939
+      },
+      "35\u201350 m": {
+        "swimmers": 1922,
+        "found": 1797,
+        "recall": 0.935
+      },
+      ">= 50 m": {
+        "swimmers": 392,
+        "found": 322,
+        "recall": 0.821
+      },
+      "unknown": {
+        "swimmers": 620,
+        "found": 586,
+        "recall": 0.945
+      }
+    }
+  },
+  "shifted_frames": {
+    "count": 19,
+    "image_ids": [
+      6287,
+      6328,
+      6341,
+      6439,
+      6440,
+      6476,
+      6607,
+      6630,
+      10186,
+      10239,
+      10240,
+      10263,
+      10271,
+      10330,
+      10345,
+      10348,
+      10379,
+      10465,
+      16140
+    ],
+    "swimmer_labels": 146,
+    "recall_without": 0.818,
+    "false_alerts_per_100_frames_without": 163.3
+  }
+}
