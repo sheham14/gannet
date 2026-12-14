@@ -424,7 +424,8 @@ function ModelDetails({ card }: { card: ModelCard }) {
         </dd>
         <dt>Speed</dt>
         <dd>
-          {(card.latency.server_p50_ms / 1000).toFixed(1)} s per 4K frame on {card.latency.host}.
+          {(card.latency.server_p50_ms / 1000).toFixed(1)} s per 4K frame on {card.latency.host}. The worker peaks at{' '}
+          {card.latency.worker_peak_memory_mb} MB of RAM.
           {tile && ` Per tile on a laptop CPU: ONNX Runtime ${(tile.onnxruntime / 1000).toFixed(1)} s vs PyTorch ${(tile.pytorch / 1000).toFixed(1)} s.`}
         </dd>
       </dl>

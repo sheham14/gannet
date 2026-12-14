@@ -102,6 +102,7 @@ export interface ModelCard {
     server_p50_ms: number
     server_p95_ms: number
     host: string
+    worker_peak_memory_mb: number
     per_tile_cpu_ms: { pytorch: number; onnxruntime: number } | null
   }
   parity: { detections_compared: number; matched: number; max_box_diff_px: number; pass: boolean }

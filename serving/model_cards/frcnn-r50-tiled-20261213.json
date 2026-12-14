@@ -27,6 +27,7 @@
     "server_p50_ms": 18715,
     "server_p95_ms": 18805,
     "host": "Azure D4ds_v6 (4 vCPU), ONNX Runtime CPU, 4 threads, 15 tiles per 3840x2160 frame",
+    "worker_peak_memory_mb": 879,
     "per_tile_cpu_ms": {
       "pytorch": 3540.0,
       "onnxruntime": 2219.7
@@ -641,5 +642,5 @@
       }
     ]
   },
-  "built_at": "2026-12-14T14:55:55-03:30"
+  "built_at": "2026-12-14T15:46:16-03:30"
 }

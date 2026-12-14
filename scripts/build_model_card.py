@@ -62,6 +62,7 @@ def main() -> None:
                     "training": manifest["training"], "opset": manifest["export"]["opset"]},
         "latency": {"server_p50_ms": results["latency_p50_ms"]["value"], "server_p95_ms": results["latency_p95_ms"]["value"],
                     "host": results["latency_p50_ms"]["host"],
+                    "worker_peak_memory_mb": results["worker_peak_memory_mb"]["value"],
                     "per_tile_cpu_ms": parity.get("latency_ms_cpu_mean")},
         "parity": {k: parity[k] for k in ("detections_compared", "matched", "max_box_diff_px", "pass")},
         "results": {"split": "locked (1,222 frames from held-out flights), swimmer and boat only, each model at its threshold",
