@@ -39,9 +39,25 @@ services:
 
   web:
     build: {context: ., dockerfile: web/Dockerfile}
-    ports: ["${WEB_PORT}:80"]
+    ports: ["127.0.0.1:${WEB_PORT}:80"]  # local access only; the public entry is caddy
     depends_on: [api]
+    restart: unless-stopped
+
+  # HTTPS front door (production): only started with `--profile https` and GANNET_DOMAIN set
+  caddy:
+    image: caddy:2
+    profiles: [https]
+    ports: ["80:80", "443:443"]
+    environment:
+      GANNET_DOMAIN: ${GANNET_DOMAIN:-localhost}
+    volumes:
+      - ./serving/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [web]
     restart: unless-stopped
 
 volumes:
   pgdata:
+  caddy_data:
+  caddy_config:

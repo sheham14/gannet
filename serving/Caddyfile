@@ -1,0 +1,6 @@
+# Front door: HTTPS with an automatic Let's Encrypt certificate for GANNET_DOMAIN,
+# HTTP redirected to HTTPS, everything proxied to the web container (nginx + React, /api -> FastAPI).
+{$GANNET_DOMAIN} {
+	encode gzip
+	reverse_proxy web:80
+}
