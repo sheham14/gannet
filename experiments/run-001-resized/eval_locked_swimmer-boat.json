@@ -1,0 +1,68 @@
+{
+  "run": "run-001-resized",
+  "model_version": "run-001-resized/model_final.pth (PyTorch)",
+  "model_sha256": "dac6d0ea969025286b39d7ebe046f984c090d3a9bd16f5e209360cbbde666358",
+  "split": "locked",
+  "images": 1222,
+  "classes": [
+    "swimmer",
+    "boat"
+  ],
+  "inference": "gannet.torch_detector.TorchDetector (Detectron2, GPU), test size from config/from config",
+  "backend": "torch",
+  "tiled": false,
+  "scores": {
+    "AP": 42.12,
+    "AP50": 79.03,
+    "AP75": 41.21,
+    "AP_small": 10.83,
+    "AP_medium": 37.21,
+    "AP_large": 49.22,
+    "AP-swimmer": 21.86,
+    "AP50-swimmer": 64.43,
+    "AP-boat": 62.37,
+    "AP50-boat": 93.63,
+    "cocoeval_summary": [
+      "Loading and preparing results...",
+      "DONE (t=0.06s)",
+      "creating index...",
+      "index created!",
+      "Running per image evaluation...",
+      "Evaluate annotation type *bbox*",
+      "DONE (t=2.83s).",
+      "Accumulating evaluation results...",
+      "DONE (t=0.30s).",
+      " Average Precision  (AP) @[ IoU=0.50:0.95 | area=   all | maxDets=100 ] = 0.421",
+      " Average Precision  (AP) @[ IoU=0.50      | area=   all | maxDets=100 ] = 0.790",
+      " Average Precision  (AP) @[ IoU=0.75      | area=   all | maxDets=100 ] = 0.412",
+      " Average Precision  (AP) @[ IoU=0.50:0.95 | area= small | maxDets=100 ] = 0.108",
+      " Average Precision  (AP) @[ IoU=0.50:0.95 | area=medium | maxDets=100 ] = 0.372",
+      " Average Precision  (AP) @[ IoU=0.50:0.95 | area= large | maxDets=100 ] = 0.492",
+      " Average Recall     (AR) @[ IoU=0.50:0.95 | area=   all | maxDets=  1 ] = 0.211",
+      " Average Recall     (AR) @[ IoU=0.50:0.95 | area=   all | maxDets= 10 ] = 0.506",
+      " Average Recall     (AR) @[ IoU=0.50:0.95 | area=   all | maxDets=100 ] = 0.513",
+      " Average Recall     (AR) @[ IoU=0.50:0.95 | area= small | maxDets=100 ] = 0.193",
+      " Average Recall     (AR) @[ IoU=0.50:0.95 | area=medium | maxDets=100 ] = 0.468",
+      " Average Recall     (AR) @[ IoU=0.50:0.95 | area= large | maxDets=100 ] = 0.575"
+    ]
+  },
+  "operating_point": {
+    "threshold": 0.4,
+    "recall": {
+      "swimmer": 0.7342,
+      "boat": 0.9642
+    },
+    "false_alerts_per_100_frames": {
+      "swimmer": 151.2,
+      "boat": 24.8
+    },
+    "false_alerts_per_100_frames_all": 176.0
+  },
+  "detections": 14297,
+  "latency_ms": {
+    "p50": 0,
+    "p95": 0,
+    "note": "GPU, PyTorch; not the serving latency"
+  },
+  "evaluated_at": "2026-12-14T01:32:21-03:30"
+}

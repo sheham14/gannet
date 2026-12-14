@@ -1,0 +1,83 @@
+{
+  "run": "run-001-resized",
+  "model_version": "run-001-resized/model_final.pth (PyTorch)",
+  "model_sha256": "dac6d0ea969025286b39d7ebe046f984c090d3a9bd16f5e209360cbbde666358",
+  "split": "locked",
+  "images": 1222,
+  "classes": [
+    "swimmer",
+    "boat",
+    "jetski",
+    "life_saving_appliances",
+    "buoy"
+  ],
+  "inference": "gannet.torch_detector.TorchDetector (Detectron2, GPU), test size from config/from config",
+  "backend": "torch",
+  "tiled": false,
+  "scores": {
+    "AP": 41.38,
+    "AP50": 73.67,
+    "AP75": 41.86,
+    "AP_small": 12.55,
+    "AP_medium": 40.8,
+    "AP_large": 53.51,
+    "AP-swimmer": 21.86,
+    "AP50-swimmer": 64.43,
+    "AP-boat": 62.37,
+    "AP50-boat": 93.63,
+    "AP-jetski": 49.37,
+    "AP50-jetski": 82.2,
+    "AP-life_saving_appliances": 19.14,
+    "AP50-life_saving_appliances": 38.28,
+    "AP-buoy": 54.15,
+    "AP50-buoy": 89.79,
+    "cocoeval_summary": [
+      "Loading and preparing results...",
+      "DONE (t=1.41s)",
+      "creating index...",
+      "index created!",
+      "Running per image evaluation...",
+      "Evaluate annotation type *bbox*",
+      "DONE (t=3.13s).",
+      "Accumulating evaluation results...",
+      "DONE (t=0.58s).",
+      " Average Precision  (AP) @[ IoU=0.50:0.95 | area=   all | maxDets=100 ] = 0.414",
+      " Average Precision  (AP) @[ IoU=0.50      | area=   all | maxDets=100 ] = 0.737",
+      " Average Precision  (AP) @[ IoU=0.75      | area=   all | maxDets=100 ] = 0.419",
+      " Average Precision  (AP) @[ IoU=0.50:0.95 | area= small | maxDets=100 ] = 0.125",
+      " Average Precision  (AP) @[ IoU=0.50:0.95 | area=medium | maxDets=100 ] = 0.408",
+      " Average Precision  (AP) @[ IoU=0.50:0.95 | area= large | maxDets=100 ] = 0.535",
+      " Average Recall     (AR) @[ IoU=0.50:0.95 | area=   all | maxDets=  1 ] = 0.353",
+      " Average Recall     (AR) @[ IoU=0.50:0.95 | area=   all | maxDets= 10 ] = 0.507",
+      " Average Recall     (AR) @[ IoU=0.50:0.95 | area=   all | maxDets=100 ] = 0.510",
+      " Average Recall     (AR) @[ IoU=0.50:0.95 | area= small | maxDets=100 ] = 0.228",
+      " Average Recall     (AR) @[ IoU=0.50:0.95 | area=medium | maxDets=100 ] = 0.497",
+      " Average Recall     (AR) @[ IoU=0.50:0.95 | area= large | maxDets=100 ] = 0.622"
+    ]
+  },
+  "operating_point": {
+    "threshold": 0.4,
+    "recall": {
+      "swimmer": 0.7342,
+      "boat": 0.9642,
+      "jetski": 0.8225,
+      "life_saving_appliances": 0.3919,
+      "buoy": 0.9368
+    },
+    "false_alerts_per_100_frames": {
+      "swimmer": 151.2,
+      "boat": 24.8,
+      "jetski": 5.2,
+      "life_saving_appliances": 2.1,
+      "buoy": 6.3
+    },
+    "false_alerts_per_100_frames_all": 189.7
+  },
+  "detections": 15827,
+  "latency_ms": {
+    "p50": 379,
+    "p95": 860,
+    "note": "GPU, PyTorch; not the serving latency"
+  },
+  "evaluated_at": "2026-12-14T01:32:11-03:30"
+}
