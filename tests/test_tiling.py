@@ -4,11 +4,15 @@ from __future__ import annotations
 import numpy as np
 
 from gannet.inference import Detection
-from gannet.tiling import TiledDetector, ios, merge_across_tiles, tile_origins
+from gannet.tiling import TileDetection, TiledDetector, ios, merge_across_tiles, tile_origins, touches_seam
 
 
 def det(box, score=0.9, cls=0):
     return Detection("f", cls, ["swimmer", "boat", "jetski", "life_saving_appliances", "buoy"][cls], score, box, "test")
+
+
+def item(tile, box, score=0.9, cls=0, at_seam=False):
+    return TileDetection(tile, det(box, score, cls), at_seam)
 
 
 def test_tile_origins_cover_the_frame_with_overlap():
@@ -21,31 +25,49 @@ def test_tile_origins_cover_the_frame_with_overlap():
 
 
 def test_ios_sees_a_half_box_inside_a_whole_box():
-    whole, half = [100, 100, 140, 140], [120, 100, 140, 140]
-    assert ios(whole, half) == 1.0
+    assert ios([100, 100, 140, 140], [120, 100, 140, 140]) == 1.0
     assert ios([0, 0, 10, 10], [20, 20, 30, 30]) == 0.0
 
 
+def test_seam_means_an_inner_tile_edge_not_the_frame_edge():
+    # tile at x0=819 in a 3840-wide frame: its left edge is a seam
+    assert touches_seam([1, 50, 30, 80], 819, 0, 1024, 1024, 3840, 2160)
+    # tile at x0=0: its left edge is the frame's edge, not a seam
+    assert not touches_seam([1, 50, 30, 80], 0, 0, 1024, 1024, 3840, 2160)
+    assert not touches_seam([200, 200, 240, 240], 819, 0, 1024, 1024, 3840, 2160)
+
+
 def test_a_box_cut_by_a_tile_edge_merges_into_one():
-    # tile 0 sees the whole swimmer, tile 1 only its right half (IoU 0.5 would not catch it)
-    out = merge_across_tiles([(0, det([100, 100, 140, 140], 0.9)), (1, det([120, 100, 141, 140], 0.6))])
+    # tile 0 sees the whole swimmer; tile 1 only its right part, cut by its left edge (a seam)
+    out = merge_across_tiles([item(0, [100, 100, 140, 140], 0.9), item(1, [120, 100, 141, 140], 0.6, at_seam=True)])
     assert len(out) == 1 and out[0].score == 0.9 and out[0].box_xyxy == [100, 100, 141, 140]
 
 
+def test_the_same_whole_object_seen_by_two_tiles_merges():
+    out = merge_across_tiles([item(0, [100, 100, 140, 140], 0.9), item(1, [101, 100, 140, 141], 0.85)])
+    assert len(out) == 1  # IoU ~0.95, no seam needed
+
+
+def test_two_swimmers_clinging_together_stay_two():
+    # a child's box fully inside an adult's (IoS = 1), seen by different tiles, neither cut by a seam
+    out = merge_across_tiles([item(0, [100, 100, 140, 140], 0.9), item(1, [110, 110, 125, 125], 0.8)])
+    assert len(out) == 2
+
+
 def test_neighbouring_swimmers_stay_separate():
-    out = merge_across_tiles([(0, det([100, 100, 120, 120])), (1, det([118, 100, 138, 120]))])
-    assert len(out) == 2  # IoS = 0.1
+    out = merge_across_tiles([item(0, [100, 100, 120, 120], at_seam=True), item(1, [118, 100, 138, 120], at_seam=True)])
+    assert len(out) == 2  # IoS = 0.1 even at a seam
 
 
 def test_same_tile_and_different_class_are_never_merged():
-    same_tile = merge_across_tiles([(0, det([100, 100, 140, 140], 0.9)), (0, det([105, 100, 140, 140], 0.8))])
+    same_tile = merge_across_tiles([item(0, [100, 100, 140, 140], 0.9), item(0, [100, 100, 140, 140], 0.8)])
     assert len(same_tile) == 2
-    other_class = merge_across_tiles([(0, det([100, 100, 140, 140], 0.9, 0)), (1, det([100, 100, 140, 140], 0.8, 1))])
+    other_class = merge_across_tiles([item(0, [100, 100, 140, 140], 0.9, 0), item(1, [100, 100, 140, 140], 0.8, 1)])
     assert len(other_class) == 2
 
 
 class StubDetector:
-    """Reports one swimmer wherever the frame has a white pixel block, in tile coordinates."""
+    """Reports one swimmer wherever the tile has white pixels, in tile coordinates."""
     version = "stub"
 
     def detect(self, tile, frame_id):
@@ -55,9 +77,15 @@ class StubDetector:
         return [det([float(xs.min()), float(ys.min()), float(xs.max() + 1), float(ys.max() + 1)])]
 
 
-def test_tile_boxes_are_shifted_back_to_frame_pixels_and_merged():
+def test_object_inside_an_overlap_comes_back_once_in_frame_pixels():
     frame = np.zeros((2160, 3840, 3), dtype=np.uint8)
-    frame[1000:1030, 2000:2030] = 255  # one 30 px object in the overlap of several tiles
+    frame[1000:1030, 2000:2030] = 255  # seen whole by two vertically overlapping tiles
     out = TiledDetector(StubDetector()).detect(frame, "f")
-    assert len(out) == 1
-    assert out[0].box_xyxy == [2000, 1000, 2030, 1030]
+    assert len(out) == 1 and out[0].box_xyxy == [2000, 1000, 2030, 1030]
+
+
+def test_object_cut_by_a_seam_comes_back_once_and_whole():
+    frame = np.zeros((2160, 3840, 3), dtype=np.uint8)
+    frame[300:340, 1010:1050] = 255  # straddles x=1024 (right edge of tile x0=0) but inside tile x0=819
+    out = TiledDetector(StubDetector()).detect(frame, "f")
+    assert len(out) == 1 and out[0].box_xyxy == [1010, 300, 1050, 340]

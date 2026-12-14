@@ -5,24 +5,35 @@ A frame is cut into TILE x TILE tiles with OVERLAP, using the same rule as train
 its boxes are shifted by the tile's offset into frame pixels, and duplicates from neighbouring tiles
 are merged.
 
-Merging (greedy non-maximum merging, as in SAHI): within one class, take the highest-scoring box;
-any box from a *different* tile whose intersection-over-smaller-box (IoS) with it is >= MERGE_IOS
-is folded in: the kept box grows to their union and keeps the higher score. IoS rather than IoU,
-because an object cut by a tile edge gives a half box from one tile and a whole box from the other:
-their IoU is about 0.5 or lower, but the half box lies almost entirely inside the whole one (IoS ~1).
+Merging (greedy, within one class, highest score first): a box from a *different* tile is folded
+into the kept box, which grows to their union and keeps the higher score, when either
+- IoU >= MERGE_IOU: the same whole object seen by two tiles (it sat inside their overlap), or
+- IoS >= MERGE_IOS and one of the two boxes touches a seam (an inner tile edge, not the frame's
+  outer edge): an object cut by a tile edge gives a half box inside a whole one, with low IoU but
+  intersection-over-smaller-box near 1.
+Requiring the seam for the IoS case keeps two real objects apart when one box lies inside another
+(e.g. a parent holding a child): neither box was cut by a tile edge, so they aren't merged.
 Boxes from the same tile are never merged; the model's own NMS already handled those.
 """
 from __future__ import annotations
 
 import math
 from dataclasses import replace
+from typing import NamedTuple
 
 import numpy as np
 
 from gannet.inference import Detection, decode_bgr
 
 TILE, OVERLAP = 1024, 0.2
-MERGE_IOS = 0.5
+MERGE_IOU, MERGE_IOS = 0.5, 0.5
+SEAM_PX = 4  # a box within this many pixels of an inner tile edge counts as cut by it
+
+
+class TileDetection(NamedTuple):
+    tile: int            # index of the tile it came from
+    det: Detection       # box already in frame pixels
+    at_seam: bool        # box touches an inner edge of its tile
 
 
 def tile_origins(length: int, tile: int = TILE, overlap: float = OVERLAP) -> list[int]:
@@ -34,34 +45,54 @@ def tile_origins(length: int, tile: int = TILE, overlap: float = OVERLAP) -> lis
     return sorted({min(i * step, length - tile) for i in range(n)})
 
 
-def ios(a: list[float], b: list[float]) -> float:
-    """Intersection over the smaller box's area, for XYXY boxes."""
+def _intersection(a: list[float], b: list[float]) -> float:
     iw = min(a[2], b[2]) - max(a[0], b[0])
     ih = min(a[3], b[3]) - max(a[1], b[1])
-    if iw <= 0 or ih <= 0:
-        return 0.0
-    smaller = min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]))
-    return iw * ih / smaller if smaller > 0 else 0.0
+    return iw * ih if iw > 0 and ih > 0 else 0.0
 
 
-def merge_across_tiles(items: list[tuple[int, Detection]], threshold: float = MERGE_IOS) -> list[Detection]:
-    """Greedy merge of (tile index, detection) pairs; see the module docstring."""
+def _area(a: list[float]) -> float:
+    return (a[2] - a[0]) * (a[3] - a[1])
+
+
+def iou(a: list[float], b: list[float]) -> float:
+    inter = _intersection(a, b)
+    return inter / (_area(a) + _area(b) - inter) if inter else 0.0
+
+
+def ios(a: list[float], b: list[float]) -> float:
+    """Intersection over the smaller box's area, for XYXY boxes."""
+    inter, smaller = _intersection(a, b), min(_area(a), _area(b))
+    return inter / smaller if inter and smaller > 0 else 0.0
+
+
+def touches_seam(box: list[float], x0: int, y0: int, tw: int, th: int, frame_w: int, frame_h: int) -> bool:
+    """Does a box (tile pixels) touch an edge of its tile that lies inside the frame?"""
+    x1, y1, x2, y2 = box
+    return ((x0 > 0 and x1 <= SEAM_PX) or (y0 > 0 and y1 <= SEAM_PX)
+            or (x0 + tw < frame_w and x2 >= tw - SEAM_PX) or (y0 + th < frame_h and y2 >= th - SEAM_PX))
+
+
+def merge_across_tiles(items: list[TileDetection]) -> list[Detection]:
+    """Greedy cross-tile merge; see the module docstring."""
     out: list[Detection] = []
-    for cls in sorted({d.class_id for _, d in items}):
-        pending = sorted((it for it in items if it[1].class_id == cls), key=lambda it: it[1].score, reverse=True)
+    for cls in sorted({it.det.class_id for it in items}):
+        pending = sorted((it for it in items if it.det.class_id == cls), key=lambda it: it.det.score, reverse=True)
         while pending:
-            tile, keep = pending.pop(0)
-            box, tiles = list(keep.box_xyxy), {tile}
+            first = pending.pop(0)
+            box, tiles, at_seam = list(first.det.box_xyxy), {first.tile}, first.at_seam
             rest = []
-            for other_tile, other in pending:
-                if other_tile not in tiles and ios(box, other.box_xyxy) >= threshold:
-                    box = [min(box[0], other.box_xyxy[0]), min(box[1], other.box_xyxy[1]),
-                           max(box[2], other.box_xyxy[2]), max(box[3], other.box_xyxy[3])]
-                    tiles.add(other_tile)
+            for other in pending:
+                b = other.det.box_xyxy
+                same_object = iou(box, b) >= MERGE_IOU or ((at_seam or other.at_seam) and ios(box, b) >= MERGE_IOS)
+                if other.tile not in tiles and same_object:
+                    box = [min(box[0], b[0]), min(box[1], b[1]), max(box[2], b[2]), max(box[3], b[3])]
+                    tiles.add(other.tile)
+                    at_seam = at_seam or other.at_seam
                 else:
-                    rest.append((other_tile, other))
+                    rest.append(other)
             pending = rest
-            out.append(replace(keep, box_xyxy=[round(v, 1) for v in box]))
+            out.append(replace(first.det, box_xyxy=[round(v, 1) for v in box]))
     out.sort(key=lambda d: d.score, reverse=True)
     return out
 
@@ -69,19 +100,21 @@ def merge_across_tiles(items: list[tuple[int, Detection]], threshold: float = ME
 class TiledDetector:
     """Wraps a tile detector (anything with .detect(ndarray, frame_id) and .version) for full frames."""
 
-    def __init__(self, base, tile: int = TILE, overlap: float = OVERLAP, merge_ios: float = MERGE_IOS):
-        self.base, self.tile, self.overlap, self.merge_ios = base, tile, overlap, merge_ios
+    def __init__(self, base, tile: int = TILE, overlap: float = OVERLAP):
+        self.base, self.tile, self.overlap = base, tile, overlap
         self.version = base.version
 
     def detect(self, image, frame_id: str) -> list[Detection]:
         bgr = image if isinstance(image, np.ndarray) else decode_bgr(image)
         h, w = bgr.shape[:2]
-        items: list[tuple[int, Detection]] = []
+        items: list[TileDetection] = []
         origins = [(x0, y0) for y0 in tile_origins(h, self.tile, self.overlap)
                    for x0 in tile_origins(w, self.tile, self.overlap)]
         for idx, (x0, y0) in enumerate(origins):
             crop = np.ascontiguousarray(bgr[y0:y0 + self.tile, x0:x0 + self.tile])
+            th, tw = crop.shape[:2]
             for d in self.base.detect(crop, frame_id):
                 x1, y1, x2, y2 = d.box_xyxy
-                items.append((idx, replace(d, box_xyxy=[x1 + x0, y1 + y0, x2 + x0, y2 + y0])))
-        return merge_across_tiles(items, self.merge_ios)
+                items.append(TileDetection(idx, replace(d, box_xyxy=[x1 + x0, y1 + y0, x2 + x0, y2 + y0]),
+                                           touches_seam(d.box_xyxy, x0, y0, tw, th, w, h)))
+        return merge_across_tiles(items)
